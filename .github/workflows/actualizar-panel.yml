@@ -45,7 +45,12 @@ jobs:
           key: strava-cache-${{ github.run_id }}
           restore-keys: strava-cache-
       - name: Preparar web
-        run: cp -r site dist
+        # Añade ?v=<versión> a los .js y .css para que el navegador no mezcle
+        # archivos de una publicación anterior guardados en caché.
+        run: |
+          cp -r site dist
+          V="${GITHUB_SHA::7}-${GITHUB_RUN_ID}"
+          sed -i -E "s#(src|href)=\"([^\":]+\.(js|css))\"#\1=\"\2?v=$V\"#g" dist/*.html
       - name: Descargar y cifrar datos de Strava
         env:
           STRAVA_CLIENT_ID: ${{ secrets.STRAVA_CLIENT_ID }}

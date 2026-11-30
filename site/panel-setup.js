@@ -8,14 +8,16 @@
   const DEP = {GravelRide: 'Gravel', MountainBikeRide: 'MTB', Ride: 'Carretera', VirtualRide: 'Rodillo', EBikeRide: 'E-bike', EMountainBikeRide: 'E-MTB', Walk: 'Caminata', Hike: 'Senderismo', Run: 'Carrera', TrailRun: 'Trail', WeightTraining: 'Fuerza', Swim: 'Natación', Workout: 'Entreno', Yoga: 'Yoga'};
   const ORDER = ['GravelRide', 'MountainBikeRide', 'Ride', 'VirtualRide', 'Walk', 'Hike', 'Run', 'TrailRun', 'WeightTraining'];
   const dep = (s) => DEP[s] || s;
-  const colOf = (s) => { const i = ORDER.indexOf(s); return dash.colors[(i < 0 ? ORDER.length : i) % dash.colors.length]; };
+  // Colores por disciplina y por métrica como variables CSS: se adaptan solos al tema claro u oscuro.
+  const colOf = (s) => { const i = ORDER.indexOf(s); return `var(--cat-${((i < 0 ? ORDER.length : i) % 9) + 1})`; };
+  const MC = {km: 'var(--m-km)', desnivel_m: 'var(--m-des)', horas: 'var(--m-h)', actividades: 'var(--m-act)'};
   const parse = (s) => new Date(String(s).slice(0, 19) + 'Z');
   const fDia = d3.utcFormat('%d/%m');
   const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
   const fFecha = (d) => `${d.getUTCDate()} ${MES[d.getUTCMonth()]}`;
   const year = () => Number(String(dash.params().inicio || '').slice(0, 4)) || new Date().getFullYear();
   const UNIT = {km: 'km', desnivel_m: 'm', horas: 'h', actividades: ''};
-  window.pe = {LOC, fInt, f1, f2, dep, colOf, parse, fDia, fFecha, year, ORDER, UNIT, MES, metric: 'km', metrics: {acum: 'km', historial: 'km', meses: 'km', zonas: 'zfc'}};
+  window.pe = {LOC, fInt, f1, f2, dep, colOf, MC, parse, fDia, fFecha, year, ORDER, UNIT, MES, metric: 'km', metrics: {acum: 'km', historial: 'km', meses: 'km', zonas: 'zfc'}};
 
   // Objetivos por defecto si no has guardado los tuyos en este navegador.
   const OBJETIVOS = {km: 14000, desnivel_m: 250000, horas: 700, actividades: 420};
@@ -265,6 +267,30 @@
       for (const tr of document.querySelectorAll('.pe-extra')) tr.hidden = !d.open;
       d.querySelector('summary').textContent = d.open ? 'Ver menos' : 'Ver más logros';
     });
+  }
+
+  // Navegación por secciones: marca el chip de la sección visible y lo mantiene a la vista.
+  for (const nav of document.querySelectorAll('.pe-nav')) {
+    const links = [...nav.querySelectorAll('a[href^="#"]')];
+    const targets = links.map((a) => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+    const marcar = (a) => {
+      if (!a || a.getAttribute('aria-current') === 'true') return;
+      for (const o of links) o.toggleAttribute('aria-current', o === a);
+      a.setAttribute('aria-current', 'true');
+      const l = a.offsetLeft - nav.offsetLeft, r = l + a.offsetWidth;
+      if (l < nav.scrollLeft || r > nav.scrollLeft + nav.clientWidth) nav.scrollTo({left: Math.max(0, l - 16), behavior: 'smooth'});
+    };
+    for (const a of links) a.addEventListener('click', () => marcar(a));
+    let raf = 0;
+    const alScroll = () => {
+      raf = 0;
+      const top = (document.querySelector('.pe-top')?.offsetHeight || 0) + 90;
+      let act = targets[0];
+      for (const t of targets) if (t.getBoundingClientRect().top <= top) act = t;
+      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) act = targets[targets.length - 1];
+      marcar(links[targets.indexOf(act)]);
+    };
+    window.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(alScroll); }, {passive: true});
   }
 
   const ids = {km: 'g-km', desnivel_m: 'g-desnivel', horas: 'g-horas', actividades: 'g-act'};
