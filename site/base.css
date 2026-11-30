@@ -1,14 +1,69 @@
-:root{color-scheme:light dark;--color-fg:light-dark(#16181a,#eceef0);--color-fg-muted:light-dark(#5f6368,#a2a8ae);--color-bg:light-dark(#f6f7f8,#121416);--color-panel:light-dark(#fff,#1c1f22);--color-border-line:light-dark(#e3e4e6,#2e3236);--color-ok:light-dark(#1a7f45,#4cc38a);--color-warn:light-dark(#b26f00,#e0a93b);--color-bad:light-dark(#c0392b,#f07167);--font-anthropic-sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--font-anthropic-serif:Georgia,"Times New Roman",serif;--cds-font-size-caption:12px;--cds-font-size-heading:17px;--cds-font-weight-medium:600;--cds-gap-sm:8px;--cds-gap-md:12px;--cds-gap-xl:28px;--cds-pad-lg:16px;--cds-radius:10px;--cds-chart-grid:light-dark(#eceef0,#2a2e32);--cds-chart-reference:light-dark(#6b7075,#9aa0a6);--cds-text-secondary:light-dark(#6b7075,#9aa0a6);--cds-surface-popover:var(--color-panel);--cds-border:var(--color-border-line);--cds-shadow-popover:0 4px 14px rgba(0,0,0,.15)}
+/* Fuentes autoalojadas (SIL Open Font License, ver vendor/fonts/OFL-*.txt). */
+@font-face{font-family:"Barlow Condensed";font-style:normal;font-weight:500;font-display:swap;src:url(vendor/fonts/barlow-condensed-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow Condensed";font-style:normal;font-weight:600;font-display:swap;src:url(vendor/fonts/barlow-condensed-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow Condensed";font-style:normal;font-weight:700;font-display:swap;src:url(vendor/fonts/barlow-condensed-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:"Inter";font-style:normal;font-weight:100 900;font-display:swap;src:url(vendor/fonts/inter-latin-wght-normal.woff2) format("woff2")}
+
+/* Tokens. Claro: papel de revista deportiva. Oscuro: cabina nocturna (asfalto y señales). */
+:root{
+  color-scheme:light dark;
+  --font-display:"Barlow Condensed","Arial Narrow","Roboto Condensed",system-ui,sans-serif;
+  --font-text:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+
+  --bg:light-dark(#efede7,#090d12);
+  --bg-glow:light-dark(rgba(232,72,12,.07),rgba(255,95,31,.10));
+  --panel:light-dark(#ffffff,#111820);
+  --panel-2:light-dark(#f6f4ef,#17202b);
+  --line:light-dark(#e1ddd3,#222e3c);
+  --grid:light-dark(#ebe7de,#1b2531);
+  --fg:light-dark(#10151b,#eef3f8);
+  --muted:light-dark(#566170,#9dabbb);
+  --faint:light-dark(#646f7d,#8494a7);
+  --ref:light-dark(#8b95a1,#7d8a9a);
+  --accent:light-dark(#e8480c,#ff5f1f);
+  --accent-text:light-dark(#b93a08,#ff8a57);
+  --on-accent:#fff;
+  --ok:light-dark(#2c7a10,#b5f23d);
+  --warn:light-dark(#985f00,#ffb547);
+  --bad:light-dark(#bf2530,#ff6b6b);
+  --shadow:light-dark(0 1px 2px rgba(20,24,30,.05),0 1px 0 rgba(255,255,255,.03) inset);
+  --shadow-pop:light-dark(0 10px 30px rgba(16,21,27,.16),0 12px 36px rgba(0,0,0,.55));
+
+  /* Métricas: siempre el mismo color en todo el panel. */
+  --m-km:var(--accent);
+  --m-des:light-dark(#4b8a0b,#b5f23d);
+  --m-h:light-dark(#0a86b8,#3cc8ff);
+  --m-act:light-dark(#6d4fe0,#a78bfa);
+  --c-forma:light-dark(#0a86b8,#3cc8ff);
+  --c-fatiga:light-dark(#d1286b,#ff5c9a);
+  --c-reciente:light-dark(#0a86b8,#3cc8ff);
+
+  /* Disciplinas (categórica). */
+  --cat-1:var(--accent);
+  --cat-2:light-dark(#0a86b8,#3cc8ff);
+  --cat-3:light-dark(#4b8a0b,#b5f23d);
+  --cat-4:light-dark(#6d4fe0,#a78bfa);
+  --cat-5:light-dark(#c98a00,#ffc24a);
+  --cat-6:light-dark(#d1286b,#ff5c9a);
+  --cat-7:light-dark(#5d6b7b,#8a9bb0);
+  --cat-8:light-dark(#0f8f7e,#3de0c4);
+  --cat-9:light-dark(#a3a3a3,#5b6674);
+
+  --r-lg:18px;--r-md:12px;--r-sm:8px;
+  --gap:14px;--pad:18px;
+  --top-h:58px;
+
+  /* Alias heredados (los usan conectar.html y algunos estilos en línea). */
+  --color-fg:var(--fg);--color-fg-muted:var(--muted);--color-bg:var(--bg);--color-panel:var(--panel);--color-border-line:var(--line);
+  --color-ok:var(--ok);--color-warn:var(--warn);--color-bad:var(--bad);
+  --font-anthropic-sans:var(--font-text);--font-anthropic-serif:var(--font-display);
+  --cds-chart-grid:var(--grid);--cds-chart-reference:var(--ref);--cds-text-secondary:var(--faint);
+  --cds-surface-popover:var(--panel);--cds-border:var(--line);--cds-shadow-popover:var(--shadow-pop);
+}
 *{box-sizing:border-box}
-body{margin:0;background:var(--color-bg);color:var(--color-fg);font:14px var(--font-anthropic-sans);overflow-x:clip}
+html{-webkit-text-size-adjust:100%;scroll-padding-top:calc(var(--top-h) + 64px)}
+body{margin:0;min-height:100vh;background:var(--bg);background-image:radial-gradient(1200px 520px at 85% -10%,var(--bg-glow),transparent 70%);background-repeat:no-repeat;color:var(--fg);font:15px/1.45 var(--font-text);overflow-x:clip;-webkit-font-smoothing:antialiased}
 a{color:inherit}
-#dash-root{max-width:1240px;margin:0 auto;padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 40px max(16px,env(safe-area-inset-left))}
-.dash-select{font:inherit;font-size:16px;padding:4px 8px;border-radius:6px;border:1px solid var(--color-border-line);background-color:var(--color-panel);color:var(--color-fg)}
-.pe-meta{margin-top:-16px}
-.pe-gate{max-width:440px;margin:12vh auto 0}
-.pe-gate-form{display:flex;flex-direction:column;gap:14px;margin-top:20px}
-.pe-gate-form label{display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--color-fg-muted)}
-.pe-gate-form input[type=password],.pe-gate-form input[type=text]{font:inherit;font-size:16px;padding:10px 12px;border:1px solid var(--color-border-line);border-radius:8px;background:var(--color-panel);color:var(--color-fg)}
-.pe-gate-form .pe-check{flex-direction:row;align-items:center;gap:8px}
-.pe-gate code{font-size:15px;background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:6px;padding:8px 10px;display:block;overflow-wrap:anywhere;margin:8px 0}
-.pe-gate ol{padding-left:20px;line-height:1.6;font-size:15px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#dash-root{max-width:1880px;margin:0 auto;padding:0 max(16px,env(safe-area-inset-right)) 48px max(16px,env(safe-area-inset-left))}
+.dash-select{font:600 16px var(--font-text);min-height:44px;padding:0 34px 0 12px;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--panel-2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23ff5f1f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 12px center;color:var(--fg);appearance:none;-webkit-appearance:none;cursor:pointer;font-variant-numeric:tabular-nums}

@@ -3,63 +3,99 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#fc5200">
+<meta name="theme-color" content="#efede7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#090d12" media="(prefers-color-scheme: dark)">
 <meta name="robots" content="noindex">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Entreno">
 <title>Panel de entrenamiento</title>
+<link rel="preload" href="vendor/fonts/barlow-condensed-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="vendor/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="base.css">
 <link rel="stylesheet" href="panel.css">
 <script src="vendor/d3.min.js"></script>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-logo" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="var(--accent)"/><path d="M9.2 22.2a9 9 0 1 1 13.6 0" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><path d="M16 17.5l5-5.6" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><circle cx="16" cy="17.5" r="2.2" fill="#fff"/></symbol>
+</svg>
 <main id="dash-root">
 
 <section id="acceso" class="pe-gate" hidden>
-  <h1 class="pe-title">Panel de entrenamiento</h1>
-  <p class="pe-lede">Tus datos de Strava están cifrados. Escribe la contraseña del panel para verlos.</p>
-  <form id="form-acceso" class="pe-gate-form">
-    <label>Contraseña<input id="clave" type="password" autocomplete="current-password" required></label>
-    <label class="pe-check"><input id="recordar" type="checkbox" checked> Recordar en este dispositivo</label>
-    <button class="pe-btn" type="submit">Entrar</button>
-  </form>
-  <p class="pe-msg pe-bad" id="clave-mal" hidden>Contraseña incorrecta.</p>
+  <div class="pe-gate-art" aria-hidden="true">
+    <svg viewBox="0 0 400 140" preserveAspectRatio="none"><path d="M0 120 L40 104 L70 110 L110 72 L140 84 L175 46 L205 60 L240 22 L270 50 L300 38 L335 70 L370 58 L400 80 L400 140 L0 140Z" fill="currentColor" opacity=".12"/><path d="M0 120 L40 104 L70 110 L110 72 L140 84 L175 46 L205 60 L240 22 L270 50 L300 38 L335 70 L370 58 L400 80" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/></svg>
+  </div>
+  <div class="pe-gate-card">
+    <svg class="pe-logo-lg" aria-hidden="true"><use href="#i-logo"/></svg>
+    <p class="pe-eyebrow">Temporada de ciclismo</p>
+    <h1 class="pe-title">Panel de entrenamiento</h1>
+    <p class="pe-lede">Tus datos de Strava están cifrados. Escribe la contraseña del panel para verlos.</p>
+    <form id="form-acceso" class="pe-gate-form">
+      <label class="pe-field"><span>Contraseña</span><input id="clave" type="password" autocomplete="current-password" required></label>
+      <label class="pe-check"><input id="recordar" type="checkbox" checked> Recordar en este dispositivo</label>
+      <button class="pe-btn" type="submit">Entrar</button>
+    </form>
+    <p class="pe-msg pe-bad" id="clave-mal" role="alert" hidden>Contraseña incorrecta. Vuelve a intentarlo.</p>
+    <p class="pe-gate-foot">El descifrado se hace en tu navegador: la contraseña no sale de este dispositivo.</p>
+  </div>
 </section>
 
 <section id="sin-datos" class="pe-gate" hidden>
-  <h1 class="pe-title">Panel de entrenamiento</h1>
-  <p class="pe-lede">Todavía no hay datos. Conecta tu cuenta de Strava en <a href="conectar.html">la página de conexión</a> y lanza la actualización.</p>
+  <div class="pe-gate-card">
+    <svg class="pe-logo-lg" aria-hidden="true"><use href="#i-logo"/></svg>
+    <p class="pe-eyebrow">Sin datos todavía</p>
+    <h1 class="pe-title">Panel de entrenamiento</h1>
+    <p class="pe-lede">Todavía no hay datos. Conecta tu cuenta de Strava en <a href="conectar.html">la página de conexión</a> y lanza la actualización.</p>
+  </div>
 </section>
 
-<section id="cargando" class="pe-gate"><p class="pe-lede">Cargando…</p></section>
+<section id="cargando" class="pe-gate pe-loading" aria-live="polite">
+  <svg class="pe-spin" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="26" fill="none" stroke="var(--line)" stroke-width="6"/><path d="M32 6a26 26 0 0 1 26 26" fill="none" stroke="var(--accent)" stroke-width="6" stroke-linecap="round"/></svg>
+  <p class="pe-lede">Cargando…</p>
+</section>
 
 <div id="panel" hidden>
-<div class="pe">
-  <header class="pe-head" id="cabecera">
-    <div>
-      <h1 class="pe-title">Panel de entrenamiento</h1>
-      <p class="pe-lede" id="resumen-frase"><span class="pe-curso">Llevas</span><span class="pe-pasado" hidden>Cerraste <span data-draw="t_anio">—</span> con</span> <b data-draw="t_km">—</b> km y <b data-draw="t_des">—</b> m de desnivel<span class="pe-curso"> en <span data-draw="t_anio">—</span></span>: el <b data-draw="t_pct">—</b> % de tu objetivo de distancia.<span class="pe-curso"> A este ritmo cerrarás el año con <b data-draw="t_proy">—</b> km.</span></p>
-    </div>
-    <label class="pe-ctl">Temporada
-      <select class="dash-select" id="anio" aria-label="Temporada">
-        </select>
+  <header class="pe-top" id="cabecera">
+    <a class="pe-brand" href="#resumen" aria-label="Ir al resumen">
+      <svg class="pe-logo" aria-hidden="true"><use href="#i-logo"/></svg>
+      <span><span class="pe-brand-k">Ciclismo · temporada</span><h1 class="pe-brand-t">Panel de entrenamiento</h1></span>
+    </a>
+    <nav class="pe-nav" aria-label="Secciones del panel">
+      <a href="#resumen" aria-current="true">Resumen</a>
+      <a href="#forma">Forma</a>
+      <a href="#sec-potencia">Potencia</a>
+      <a href="#sec-historial">Historial</a>
+      <a href="#sec-salidas">Salidas</a>
+      <a href="#sec-actividades">Actividades</a>
+      <a href="#sec-ajustes">Objetivos</a>
+    </nav>
+    <label class="pe-season"><span>Temporada</span>
+      <select class="dash-select" id="anio" aria-label="Temporada"></select>
     </label>
   </header>
-  <p class="pe-s pe-meta">Datos de Strava actualizados el <span id="actualizado">—</span> · <a href="#" id="salir">Cerrar sesión</a></p>
 
-  <section class="pe-tiles" id="objetivos-kpi">
-    <div class="pe-card" data-draw="kpi" data-metric="km" data-unit="km" data-name="Distancia"></div>
-    <div class="pe-card" data-draw="kpi" data-metric="desnivel_m" data-unit="m" data-name="Desnivel positivo"></div>
-    <div class="pe-card" data-draw="kpi" data-metric="horas" data-unit="h" data-name="Tiempo en movimiento"></div>
-    <div class="pe-card" data-draw="kpi" data-metric="actividades" data-unit="" data-name="Actividades"></div>
-  </section>
+  <div class="pe">
+    <p class="pe-meta"><span class="pe-live" aria-hidden="true"></span><span>Datos de Strava actualizados el <span id="actualizado">—</span></span><a href="#" id="salir">Cerrar sesión</a></p>
 
-  <section class="pe-row">
-    <div class="pe-card" id="acumulado">
+    <section class="pe-card pe-hero" id="resumen" aria-label="Resumen de la temporada">
+      <div class="pe-gauge" data-draw="anillo"></div>
+      <div class="pe-hero-txt">
+        <p class="pe-lede" id="resumen-frase"><span class="pe-curso">Llevas</span><span class="pe-pasado" hidden>Cerraste <span data-draw="t_anio">—</span> con</span> <b data-draw="t_km">—</b> km y <b data-draw="t_des">—</b> m de desnivel<span class="pe-curso"> en <span data-draw="t_anio">—</span></span>: el <b data-draw="t_pct">—</b> % de tu objetivo de distancia.<span class="pe-curso"> A este ritmo cerrarás el año con <b data-draw="t_proy">—</b> km.</span></p>
+      </div>
+    </section>
+
+    <section class="pe-tiles" id="objetivos-kpi" aria-label="Objetivos de la temporada">
+      <div class="pe-card pe-kpi" data-draw="kpi" data-metric="km" data-unit="km" data-name="Distancia"></div>
+      <div class="pe-card pe-kpi" data-draw="kpi" data-metric="desnivel_m" data-unit="m" data-name="Desnivel"></div>
+      <div class="pe-card pe-kpi" data-draw="kpi" data-metric="horas" data-unit="h" data-name="Horas"></div>
+      <div class="pe-card pe-kpi" data-draw="kpi" data-metric="actividades" data-unit="" data-name="Actividades"></div>
+    </section>
+
+    <section class="pe-card" id="acumulado">
       <div class="pe-cardhead">
         <div>
-          <h2 class="pe-h2">Acumulado del año frente al objetivo</h2>
-          <p class="pe-sub">Línea discontinua: ritmo constante hasta la meta el 31 de diciembre. Punteada: proyección al ritmo actual.</p>
+          <h2 class="pe-h2">Acumulado frente al objetivo</h2>
+          <p class="pe-sub"><span class="pe-key pe-key-dash"></span>ritmo hasta la meta · <span class="pe-key pe-key-dot"></span>proyección</p>
         </div>
         <div class="pe-tabs" role="group" aria-label="Métrica" data-for="acum">
           <button type="button" data-m="km" aria-pressed="true">Km</button>
@@ -68,60 +104,87 @@
         </div>
       </div>
       <div class="pe-fig" data-draw="acum"></div>
-    </div>
-    <div class="pe-card" id="racha-forma">
+    </section>
+
+    <section class="pe-card" id="forma">
+      <div class="pe-cardhead">
+        <div>
+          <h2 class="pe-h2">Forma, fatiga y frescura</h2>
+          <p class="pe-sub">Carga = esfuerzo relativo. Forma 42 días · fatiga 7 días.</p>
+        </div>
+        <div class="pe-legend pe-legend-head"><span style="--sw:var(--c-forma)">Forma</span><span style="--sw:var(--c-fatiga)">Fatiga</span><span style="--sw:var(--ref)">Frescura</span></div>
+      </div>
+      <div class="pe-stats3" data-draw="forma_tiles"></div>
+      <div class="pe-fig sm" data-draw="forma"></div>
+    </section>
+
+    <section class="pe-card" id="semanal">
+      <div class="pe-cardhead">
+        <div>
+          <h2 class="pe-h2">Horas por semana</h2>
+          <p class="pe-sub">Tiempo en movimiento de lunes a domingo, por disciplina.</p>
+        </div>
+      </div>
+      <div class="pe-fig sm" data-draw="semanas"></div>
+      <div class="pe-legend" data-draw="leyenda"></div>
+    </section>
+
+    <section class="pe-card pe-constancia" id="racha-forma">
       <h2 class="pe-h2">Constancia</h2>
-      <p class="pe-sub">Semanas seguidas con al menos una actividad.</p>
-      <p class="pe-v"><span data-draw="racha">—</span><small>semanas</small></p>
-      <p class="pe-s">Desde el <b data-draw="racha_ini">—</b> · <b data-draw="racha_n">—</b> actividades en la racha</p>
-      <hr style="border:0;border-top:1px solid var(--color-border-line);margin:16px 0">
-      <h3 class="pe-h2" style="font-size:15px">Últimas 4 semanas</h3>
-      <p class="pe-v"><span data-draw="km28">—</span><small>km</small></p>
-      <p class="pe-s" data-draw="km28cmp">—</p>
-      <hr style="border:0;border-top:1px solid var(--color-border-line);margin:16px 0">
-      <h3 class="pe-h2" style="font-size:15px">Potencia</h3>
-      <p class="pe-s">FTP <b data-draw="ftp">—</b> W · <b data-draw="wkg">—</b> W/kg</p>
-    </div>
-  </section>
-
-  <section class="pe-card" id="forma">
-    <h2 class="pe-h2">Forma, fatiga y frescura</h2>
-    <p class="pe-sub">Carga diaria = esfuerzo relativo de Strava. Forma: media de 42 días. Fatiga: media de 7 días. Frescura: forma menos fatiga.</p>
-    <div class="pe-ftiles" data-draw="forma_tiles"></div>
-    <div class="pe-fig sm" data-draw="forma"></div>
-    <div class="pe-legend"><span style="--sw:#2f6fde">Forma</span><span style="--sw:#e0457b">Fatiga</span><span style="--sw:var(--cds-chart-reference)">Frescura</span></div>
-  </section>
-
-  <section class="pe-card" id="curva-potencia">
-    <h2 class="pe-h2">Curva de potencia</h2>
-    <p class="pe-sub">Tus mejores vatios medios para cada duración. <span class="pe-sw pe-sw-a"></span>Temporada <span data-draw="t_anio">—</span> · <span class="pe-sw" style="background:#2f6fde"></span>Últimas 6 semanas</p>
-    <div class="pe-pw" data-draw="curva_tiles"></div>
-    <div class="pe-fig sm" data-draw="curva" style="margin-top:12px"></div>
-    <p class="pe-s" data-draw="curva_nota"></p>
-  </section>
-
-  <section class="pe-card" id="zonas">
-    <div class="pe-cardhead">
-      <div>
-        <h2 class="pe-h2">Tiempo en zonas</h2>
-        <p class="pe-sub">Horas por semana en cada zona, últimas 12 semanas.</p>
+      <div class="pe-kv">
+        <p class="pe-k">Racha semanal</p>
+        <p class="pe-v"><span data-draw="racha">—</span><small>semanas</small></p>
+        <p class="pe-s">Desde el <b data-draw="racha_ini">—</b> · <b data-draw="racha_n">—</b> actividades</p>
       </div>
-      <div class="pe-tabs" role="group" aria-label="Tipo de zona" data-for="zonas">
-        <button type="button" data-m="zfc" aria-pressed="true">Pulso</button>
-        <button type="button" data-m="zw" aria-pressed="false">Potencia</button>
+      <div class="pe-kv">
+        <p class="pe-k">Últimas 4 sem.</p>
+        <p class="pe-v"><span data-draw="km28">—</span><small>km</small></p>
+        <p class="pe-s" data-draw="km28cmp">—</p>
       </div>
-    </div>
-    <div class="pe-fig sm" data-draw="zonas"></div>
-    <div class="pe-legend" data-draw="zonas_leyenda"></div>
-    <p class="pe-s" data-draw="zonas_nota"></p>
-  </section>
+      <div class="pe-kv">
+        <p class="pe-k">Potencia umbral</p>
+        <p class="pe-v"><span data-draw="ftp">—</span><small>W FTP</small></p>
+        <p class="pe-s"><b data-draw="wkg">—</b> W/kg</p>
+      </div>
+    </section>
 
-  <section class="pe-row">
-    <div class="pe-card" id="historial">
+    <h2 class="pe-sec" id="sec-potencia"><span>02</span>Potencia</h2>
+
+    <section class="pe-card" id="curva-potencia">
+      <div class="pe-cardhead">
+        <div>
+          <h2 class="pe-h2">Curva de potencia</h2>
+          <p class="pe-sub">Mejores vatios medios por duración. <span class="pe-sw pe-sw-a"></span>Temporada <span data-draw="t_anio">—</span> · <span class="pe-sw" style="background:var(--c-reciente)"></span>Últimas 6 semanas</p>
+        </div>
+      </div>
+      <div class="pe-stats5" data-draw="curva_tiles"></div>
+      <div class="pe-fig sm" data-draw="curva"></div>
+      <p class="pe-s pe-note" data-draw="curva_nota"></p>
+    </section>
+
+    <section class="pe-card" id="zonas">
+      <div class="pe-cardhead">
+        <div>
+          <h2 class="pe-h2">Tiempo en zonas</h2>
+          <p class="pe-sub">Horas por semana en cada zona, últimas 12 semanas.</p>
+        </div>
+        <div class="pe-tabs" role="group" aria-label="Tipo de zona" data-for="zonas">
+          <button type="button" data-m="zfc" aria-pressed="true">Pulso</button>
+          <button type="button" data-m="zw" aria-pressed="false">Potencia</button>
+        </div>
+      </div>
+      <div class="pe-fig sm" data-draw="zonas"></div>
+      <div class="pe-legend" data-draw="zonas_leyenda"></div>
+      <p class="pe-s pe-note" data-draw="zonas_nota"></p>
+    </section>
+
+    <h2 class="pe-sec" id="sec-historial"><span>03</span>Historial y volumen</h2>
+
+    <section class="pe-card" id="historial">
       <div class="pe-cardhead">
         <div>
           <h2 class="pe-h2">Historial por temporadas</h2>
-          <p class="pe-sub">Total de cada año. La barra clara del año en curso es su proyección a 31 de diciembre.</p>
+          <p class="pe-sub">Total de cada año. La barra clara del año en curso es su proyección.</p>
         </div>
         <div class="pe-tabs" role="group" aria-label="Métrica" data-for="historial">
           <button type="button" data-m="km" aria-pressed="true">Km</button>
@@ -130,103 +193,108 @@
         </div>
       </div>
       <div class="pe-fig sm" data-draw="historial"></div>
-    </div>
-    <div class="pe-card" id="bicis">
-      <h2 class="pe-h2">Km por bici esta temporada</h2>
-      <p class="pe-sub">Según la bici asignada en cada actividad.</p>
-      <div class="pe-list" data-draw="bicis"></div>
-    </div>
-  </section>
+    </section>
 
-  <section class="pe-card" id="meses">
-    <div class="pe-cardhead">
-      <div>
-        <h2 class="pe-h2">Mes a mes frente al año anterior</h2>
-        <p class="pe-sub"><span class="pe-sw pe-sw-a"></span><span data-draw="mes_a">—</span> · <span class="pe-sw pe-sw-b"></span><span data-draw="mes_b">—</span></p>
-      </div>
-      <div class="pe-tabs" role="group" aria-label="Métrica" data-for="meses">
+    <section class="pe-card" id="meses">
+      <div class="pe-cardhead">
+        <div>
+          <h2 class="pe-h2">Mes a mes</h2>
+          <p class="pe-sub"><span class="pe-sw pe-sw-a"></span><span data-draw="mes_a">—</span> · <span class="pe-sw pe-sw-b"></span><span data-draw="mes_b">—</span></p>
+        </div>
+        <div class="pe-tabs" role="group" aria-label="Métrica" data-for="meses">
           <button type="button" data-m="km" aria-pressed="true">Km</button>
           <button type="button" data-m="desnivel_m" aria-pressed="false">Desnivel</button>
           <button type="button" data-m="horas" aria-pressed="false">Horas</button>
         </div>
-    </div>
-    <div class="pe-fig sm" data-draw="meses"></div>
-  </section>
+      </div>
+      <div class="pe-fig sm" data-draw="meses"></div>
+    </section>
 
-  <section class="pe-card" id="semanal">
-    <h2 class="pe-h2">Horas por semana y disciplina</h2>
-    <p class="pe-sub">Tiempo en movimiento de cada semana (lunes a domingo).</p>
-    <div class="pe-fig sm" data-draw="semanas"></div>
-    <div class="pe-legend" data-draw="leyenda"></div>
-  </section>
+    <section class="pe-card" id="calendario">
+      <div class="pe-cardhead">
+        <div>
+          <h2 class="pe-h2">Calendario de la temporada</h2>
+          <p class="pe-sub">Cada casilla es un día: más intensa cuantas más horas entrenaste.</p>
+        </div>
+        <div class="pe-scale" aria-hidden="true"><span>Descanso</span><i style="opacity:1;background:var(--grid)"></i><i style="opacity:.35"></i><i style="opacity:.6"></i><i style="opacity:.8"></i><i></i><span>+4 h</span></div>
+      </div>
+      <div class="pe-fig pe-cal" data-draw="cal"></div>
+    </section>
 
-  <section class="pe-row">
-    <div class="pe-card" id="disciplinas">
+    <h2 class="pe-sec" id="sec-salidas"><span>04</span>Salidas y material</h2>
+
+    <section class="pe-card" id="disciplinas">
       <h2 class="pe-h2">Reparto por disciplina</h2>
       <p class="pe-sub">Totales de la temporada.</p>
       <div class="pe-scroll">
         <table class="pe-t">
-          <thead><tr><th>Disciplina</th><th class="n">Act.</th><th class="n">Km</th><th class="n">Desnivel m</th><th class="n">Horas</th></tr></thead>
+          <thead><tr><th>Disciplina</th><th class="n">Act.</th><th class="n">Km</th><th class="n">Desn. m</th><th class="n">Horas</th></tr></thead>
           <tbody data-draw="por_deporte"></tbody>
         </table>
       </div>
-    </div>
-    <div class="pe-card" id="mejores">
-      <h2 class="pe-h2">Mejores salidas de la temporada</h2>
-      <p class="pe-sub">Tus salidas en bici más destacadas del año.</p>
-      <div class="pe-pw" data-draw="mejores"></div>
-    </div>
-  </section>
+    </section>
 
-  <section class="pe-card" id="calendario">
-    <h2 class="pe-h2">Calendario de la temporada</h2>
-    <p class="pe-sub">Cada casilla es un día; más intensa cuantas más horas entrenaste.</p>
-    <div class="pe-fig sm" data-draw="cal" style="min-height:150px"></div>
-  </section>
+    <section class="pe-card" id="mejores">
+      <h2 class="pe-h2">Mejores salidas</h2>
+      <p class="pe-sub">Lo más destacado de la temporada en bici.</p>
+      <div class="pe-best" data-draw="mejores"></div>
+    </section>
 
-  <section class="pe-row">
-    <div class="pe-card" id="recientes">
+    <h2 class="pe-sec" id="sec-actividades"><span>05</span>Actividades y logros</h2>
+
+    <section class="pe-card" id="recientes">
       <h2 class="pe-h2">Últimas actividades</h2>
+      <p class="pe-sub">Las 12 más recientes de la temporada.</p>
       <div class="pe-scroll">
         <table class="pe-t">
           <thead><tr><th>Fecha</th><th>Actividad</th><th class="hm">Tipo</th><th class="n">Km</th><th class="n">Desn. m</th><th class="n hm">Horas</th><th class="n hm">FC media</th><th class="n hm">Vatios</th><th class="n hm">Esfuerzo</th></tr></thead>
           <tbody data-draw="recientes"></tbody>
         </table>
       </div>
-    </div>
-    <div class="pe-card" id="material">
+    </section>
+
+    <section class="pe-card" id="logros">
+      <h2 class="pe-h2">Logros en segmentos</h2>
+      <p class="pe-sub">Mejores marcas y top 10 de los últimos 60 días.</p>
+      <div class="pe-scroll">
+        <table class="pe-t">
+          <thead><tr><th>Fecha</th><th>Segmento</th><th class="n hm">Distancia</th><th class="n hm">Pend.</th><th class="n">Tiempo</th><th>Logro</th></tr></thead>
+          <tbody data-draw="logros"></tbody>
+        </table>
+      </div>
+      <details class="pe-more" id="logros-mas"><summary>Ver más logros</summary></details>
+    </section>
+
+    <h2 class="pe-sec" id="sec-ajustes"><span>06</span>Material y objetivos</h2>
+
+    <section class="pe-card" id="material">
       <h2 class="pe-h2">Material en uso</h2>
       <p class="pe-sub">Kilómetros acumulados por bici y calzado activos.</p>
       <div class="pe-list" data-draw="material"></div>
-    </div>
-  </section>
+    </section>
 
-  <section class="pe-card" id="logros">
-    <h2 class="pe-h2">Logros en segmentos</h2>
-    <p class="pe-sub">Mejores marcas personales y puestos en el top 10 de los últimos 60 días.</p>
-    <div class="pe-scroll">
-      <table class="pe-t">
-        <thead><tr><th>Fecha</th><th>Segmento</th><th class="n hm">Distancia</th><th class="n hm">Pend.</th><th class="n">Tiempo</th><th>Logro</th></tr></thead>
-        <tbody data-draw="logros"></tbody>
-      </table>
-    </div>
-    <details class="pe-more" id="logros-mas"><summary>Ver más logros</summary></details>
-  </section>
+    <section class="pe-card" id="bicis">
+      <h2 class="pe-h2">Km por bici</h2>
+      <p class="pe-sub">Esta temporada, según la bici de cada salida.</p>
+      <div class="pe-list" data-draw="bicis"></div>
+    </section>
 
-  <section class="pe-card" id="editar-objetivos">
-    <h2 class="pe-h2">Tus objetivos para la temporada</h2>
-    <p class="pe-sub">Strava no guarda objetivos anuales, así que se fijan aquí. Se guardan en este navegador.</p>
-    <form class="pe-form" id="form-objetivos">
-      <label>Distancia (km)<input id="g-km" name="km" type="number" min="1" step="1" inputmode="numeric"></label>
-      <label>Desnivel (m)<input id="g-desnivel" name="desnivel_m" type="number" min="1" step="1" inputmode="numeric"></label>
-      <label>Horas<input id="g-horas" name="horas" type="number" min="1" step="1" inputmode="numeric"></label>
-      <label>Actividades<input id="g-act" name="actividades" type="number" min="1" step="1" inputmode="numeric"></label>
-      <button class="pe-btn" type="submit">Guardar objetivos</button>
-    </form>
-    <p class="pe-msg pe-ok" id="g-ok" hidden>Objetivos guardados.</p>
-    <p class="pe-msg pe-bad" id="g-err" hidden>No se han podido guardar.</p>
-  </section>
-</div>
+    <section class="pe-card" id="editar-objetivos">
+      <h2 class="pe-h2">Tus objetivos para la temporada</h2>
+      <p class="pe-sub">Strava no guarda objetivos anuales, así que se fijan aquí. Se guardan en este navegador.</p>
+      <form class="pe-form" id="form-objetivos">
+        <label class="pe-field"><span>Distancia (km)</span><input id="g-km" name="km" type="number" min="1" step="1" inputmode="numeric"></label>
+        <label class="pe-field"><span>Desnivel (m)</span><input id="g-desnivel" name="desnivel_m" type="number" min="1" step="1" inputmode="numeric"></label>
+        <label class="pe-field"><span>Horas</span><input id="g-horas" name="horas" type="number" min="1" step="1" inputmode="numeric"></label>
+        <label class="pe-field"><span>Actividades</span><input id="g-act" name="actividades" type="number" min="1" step="1" inputmode="numeric"></label>
+        <button class="pe-btn" type="submit">Guardar objetivos</button>
+      </form>
+      <p class="pe-msg pe-ok" id="g-ok" role="status" hidden>Objetivos guardados.</p>
+      <p class="pe-msg pe-bad" id="g-err" role="alert" hidden>No se han podido guardar.</p>
+    </section>
+
+    <footer class="pe-foot">Datos de Strava, cifrados y descifrados en tu navegador.</footer>
+  </div>
 </div>
 </main>
 <script src="app.js"></script>
