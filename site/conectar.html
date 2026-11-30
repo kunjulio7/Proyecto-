@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Conectar Strava</title>
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="panel.css">
+</head>
+<body>
+<main id="dash-root">
+  <section class="pe-gate" id="paso-1">
+    <h1 class="pe-title">Conectar Strava</h1>
+    <p class="pe-lede">Da permiso al panel para leer tus actividades. Strava te devolverá aquí con un código.</p>
+    <p><a class="pe-btn" id="autorizar" href="#" style="display:inline-block;text-decoration:none">Autorizar en Strava</a></p>
+    <p class="pe-msg pe-bad" id="sin-config" hidden>Falta el secreto STRAVA_CLIENT_ID en GitHub, o la web aún no se ha publicado con él.</p>
+  </section>
+
+  <section class="pe-gate" id="paso-2" hidden>
+    <h1 class="pe-title">Casi listo</h1>
+    <p class="pe-lede">Strava ha dado permiso. Copia este código (caduca en unos minutos y solo sirve una vez):</p>
+    <code id="codigo"></code>
+    <p><button class="pe-btn" type="button" id="copiar">Copiar código</button> <span class="pe-msg pe-ok" id="copiado" hidden>Copiado</span></p>
+    <ol>
+      <li>Abre <a id="enlace-workflow" href="#">la acción «Conectar Strava»</a> en GitHub.</li>
+      <li>Pulsa <b>Run workflow</b>, pega el código y pulsa el botón verde.</li>
+      <li>Cuando termine, se lanza sola la actualización del panel. En un par de minutos tendrás tus datos.</li>
+    </ol>
+    <p class="pe-msg pe-bad" id="permisos" hidden>Falta algún permiso: vuelve a autorizar y deja marcadas todas las casillas.</p>
+  </section>
+</main>
+<script>
+(async () => {
+  let cfg = {};
+  try { cfg = await (await fetch('config.json', {cache: 'no-cache'})).json(); } catch { cfg = {}; }
+  const q = new URLSearchParams(location.search);
+  const code = q.get('code');
+  if (code) {
+    document.getElementById('paso-1').hidden = true;
+    document.getElementById('paso-2').hidden = false;
+    document.getElementById('codigo').textContent = code;
+    const scope = q.get('scope') || '';
+    document.getElementById('permisos').hidden = scope.includes('activity:read_all') && scope.includes('profile:read_all');
+    if (cfg.repo && /^[\w.-]+\/[\w.-]+$/.test(cfg.repo)) {
+      document.getElementById('enlace-workflow').href = `https://github.com/${cfg.repo}/actions/workflows/conectar-strava.yml`;
+    }
+    document.getElementById('copiar').addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(code); document.getElementById('copiado').hidden = false; } catch { /* copia manual */ }
+    });
+    return;
+  }
+  if (!cfg.client_id) { document.getElementById('sin-config').hidden = false; return; }
+  const vuelta = location.origin + location.pathname;
+  const url = 'https://www.strava.com/oauth/authorize?' + new URLSearchParams({
+    client_id: String(cfg.client_id), response_type: 'code', redirect_uri: vuelta,
+    approval_prompt: 'force', scope: 'read,activity:read_all,profile:read_all'
+  });
+  document.getElementById('autorizar').href = url;
+})();
+</script>
+</body>
+</html>

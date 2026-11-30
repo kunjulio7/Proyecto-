@@ -1,0 +1,129 @@
+// Formatos, cálculos y controles del panel. Los datos ya llegan con forma de filas
+// desde data.enc.json (ver scripts/actualizar-datos.mjs).
+{
+  const LOC = d3.formatLocale({decimal: ',', thousands: '.', grouping: [3], currency: ['', ' €']});
+  const fInt = LOC.format(',.0f');
+  const f1 = LOC.format(',.1f');
+  const f2 = LOC.format(',.2f');
+  const DEP = {GravelRide: 'Gravel', MountainBikeRide: 'MTB', Ride: 'Carretera', VirtualRide: 'Rodillo', EBikeRide: 'E-bike', EMountainBikeRide: 'E-MTB', Walk: 'Caminata', Hike: 'Senderismo', Run: 'Carrera', TrailRun: 'Trail', WeightTraining: 'Fuerza', Swim: 'Natación', Workout: 'Entreno', Yoga: 'Yoga'};
+  const ORDER = ['GravelRide', 'MountainBikeRide', 'Ride', 'VirtualRide', 'Walk', 'Hike', 'Run', 'TrailRun', 'WeightTraining'];
+  const dep = (s) => DEP[s] || s;
+  const colOf = (s) => { const i = ORDER.indexOf(s); return dash.colors[(i < 0 ? ORDER.length : i) % dash.colors.length]; };
+  const parse = (s) => new Date(String(s).slice(0, 19) + 'Z');
+  const fDia = d3.utcFormat('%d/%m');
+  const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  const fFecha = (d) => `${d.getUTCDate()} ${MES[d.getUTCMonth()]}`;
+  const year = () => Number(String(dash.params().inicio || '').slice(0, 4)) || new Date().getFullYear();
+  const UNIT = {km: 'km', desnivel_m: 'm', horas: 'h', actividades: ''};
+  window.pe = {LOC, fInt, f1, f2, dep, colOf, parse, fDia, fFecha, year, ORDER, UNIT, metric: 'km'};
+
+  // Objetivos por defecto si no has guardado los tuyos en este navegador.
+  const OBJETIVOS = {km: 14000, desnivel_m: 250000, horas: 700, actividades: 420};
+
+  dash.calc('resumen', {
+    inputs: ['actividades'],
+    fn: (actividades) => {
+      const t = {actividades: 0, km: 0, desnivel_m: 0, horas: 0, kudos: 0, prs: 0, km_28d: 0, km_28d_prev: 0};
+      const now = Date.now(), d28 = 28 * 864e5;
+      for (const a of actividades) {
+        t.actividades++; t.km += +a.km || 0; t.desnivel_m += +a.desnivel_m || 0; t.horas += +a.horas || 0;
+        t.kudos += +a.kudos || 0; t.prs += +a.prs || 0;
+        const age = now - parse(a.fecha).getTime();
+        if (age >= 0 && age < d28) t.km_28d += +a.km || 0; else if (age >= d28 && age < 2 * d28) t.km_28d_prev += +a.km || 0;
+      }
+      for (const k in t) t[k] = Math.round(t[k]);
+      return [t];
+    }
+  });
+
+  dash.calc('progreso', {
+    inputs: ['actividades', 'objetivos'],
+    fn: (actividades, objetivos) => {
+      const y = year();
+      const g = {...OBJETIVOS};
+      for (const o of objetivos || []) for (const k in g) if (Number(o[k]) > 0) g[k] = Number(o[k]);
+      const ini = Date.UTC(y, 0, 1), fin = Date.UTC(y + 1, 0, 1), now = Date.now();
+      const frac = Math.min(1, Math.max(0, (now - ini) / (fin - ini)));
+      const tot = {km: 0, desnivel_m: 0, horas: 0, actividades: 0};
+      for (const a of actividades) { tot.km += +a.km || 0; tot.desnivel_m += +a.desnivel_m || 0; tot.horas += +a.horas || 0; tot.actividades += 1; }
+      const semanas = Math.max(0, (fin - Math.max(now, ini)) / (7 * 864e5));
+      return Object.keys(g).map((m) => ({metrica: m, actual: Math.round(tot[m]), meta: g[m], pct: Math.round(tot[m] / g[m] * 100),
+        esperado_pct: Math.round(frac * 100), proyeccion: frac > 0 ? Math.round(tot[m] / frac) : 0,
+        por_semana: semanas >= 1 ? Math.round(Math.max(0, g[m] - tot[m]) / semanas) : 0}));
+    }
+  });
+
+  dash.calc('por_deporte', {
+    inputs: ['actividades'],
+    fn: (actividades) => {
+      const m = new Map();
+      for (const a of actividades) {
+        const r = m.get(a.deporte) || {deporte: dep(a.deporte), tipo: a.deporte, actividades: 0, km: 0, desnivel_m: 0, horas: 0};
+        r.actividades++; r.km += +a.km || 0; r.desnivel_m += +a.desnivel_m || 0; r.horas += +a.horas || 0;
+        m.set(a.deporte, r);
+      }
+      return [...m.values()].map((r) => ({...r, km: Math.round(r.km), desnivel_m: Math.round(r.desnivel_m), horas: Math.round(r.horas)})).sort((a, b) => b.horas - a.horas);
+    }
+  });
+
+  // Mejores salidas del año, sacadas de las actividades (la API pública de Strava
+  // no da las mejores potencias por duración).
+  dash.calc('mejores', {
+    inputs: ['actividades'],
+    fn: (actividades) => {
+      const bici = actividades.filter((a) => /Ride$/.test(a.deporte));
+      const top = (arr, k) => arr.filter((a) => Number(a[k]) > 0).sort((a, b) => b[k] - a[k])[0];
+      const out = [];
+      const add = (tipo, a, k) => { if (a) out.push({tipo, deporte: a.deporte, valor: Number(a[k]), fecha: a.fecha, nombre: a.nombre}); };
+      add('larga', top(bici, 'km'), 'km');
+      add('desnivel', top(bici, 'desnivel_m'), 'desnivel_m');
+      add('np', top(bici.filter((a) => a.horas >= 1), 'np'), 'np');
+      // Descarta entradas manuales (p. ej. rodillo con 1 s de duración) que dan velocidades imposibles.
+      add('rapida', top(bici.filter((a) => a.km >= 50 && a.horas >= 1 && a.vel_kmh <= 70), 'vel_kmh'), 'vel_kmh');
+      add('esfuerzo', top(actividades, 'esfuerzo'), 'esfuerzo');
+      return out;
+    }
+  });
+
+  dash.calc('wkg', {
+    inputs: ['zonas', 'perfil'],
+    fn: (zonas, perfil) => {
+      const ftp = Number(zonas[0]?.ftp), kg = Number(perfil[0]?.peso_kg);
+      return ftp > 0 && kg > 0 ? Math.round(ftp / kg * 100) / 100 : null;
+    }
+  });
+
+  for (const sel of document.querySelectorAll('#anio')) {
+    sel.value = String(year());
+    sel.addEventListener('change', () => {
+      const y = Number(sel.value);
+      dash.setParams({inicio: `${y}-01-01T00:00:00`, fin: `${y}-12-31T23:59:59`});
+    });
+  }
+  for (const b of document.querySelectorAll('.pe-tabs button')) {
+    b.addEventListener('click', () => {
+      window.pe.metric = b.dataset.m;
+      for (const o of document.querySelectorAll('.pe-tabs button')) o.setAttribute('aria-pressed', String(o === b));
+      dash.draw('acum');
+    });
+  }
+
+  const ids = {km: 'g-km', desnivel_m: 'g-desnivel', horas: 'g-horas', actividades: 'g-act'};
+  dash.onData(() => {
+    const p = dash.data('progreso');
+    if (p.status !== 'ok' || !p.data) return;
+    for (const r of p.data) {
+      for (const inp of document.querySelectorAll('#' + ids[r.metrica])) if (document.activeElement !== inp) inp.value = r.meta;
+    }
+  });
+  for (const form of document.querySelectorAll('#form-objetivos')) {
+    form.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const row = {};
+      for (const k in ids) { const v = Number(form.querySelector('#' + ids[k])?.value); if (v > 0) row[k] = v; }
+      const ok = dash.saveObjetivos(row);
+      for (const e of document.querySelectorAll('#g-ok')) e.hidden = !ok;
+      for (const e of document.querySelectorAll('#g-err')) e.hidden = ok;
+    });
+  }
+}
