@@ -49,3 +49,7 @@
 .pe-form input{font:inherit;font-size:16px;padding:8px 10px;border:1px solid var(--color-border-line);border-radius:6px;background:var(--color-bg);color:var(--color-fg);width:100%}
 .pe-btn{font:inherit;font-size:14px;padding:9px 16px;border-radius:6px;border:0;background:var(--color-fg);color:var(--color-bg);cursor:pointer;min-height:40px}
 .pe-msg{font-size:13px;margin:8px 0 0}
+.pe-sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.pe-sw-a{background:#fc5200}
+.pe-sw-b{background:var(--cds-chart-reference);opacity:.45}
+.pe-cmp{font-size:13px;margin:4px 0 0}

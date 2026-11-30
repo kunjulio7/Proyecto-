@@ -42,7 +42,7 @@ En el móvil, «Añadir a pantalla de inicio» para tenerlo como una app.
 | Pieza | Qué hace |
 |---|---|
 | `site/` | La web: pide la contraseña, descifra `data.enc.json` en el navegador y dibuja el panel. |
-| `scripts/actualizar-datos.mjs` | Descarga perfil, zonas, material y actividades de los últimos 3 años, calcula la racha y cifra el resultado. |
+| `scripts/actualizar-datos.mjs` | Descarga perfil, zonas, material y todo tu historial de actividades, calcula la racha y cifra el resultado. |
 | `scripts/conectar.mjs` | Cambia el código de autorización por un token de Strava. |
 | `.strava/token.enc.json` | El token de Strava, cifrado con tu Client Secret (solo las Actions pueden leerlo). |
 | `.github/workflows/` | `Conectar Strava` (una vez) y `Actualizar panel` (06:23 y 20:47 hora peninsular en verano). |

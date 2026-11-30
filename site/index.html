@@ -38,7 +38,7 @@
   <header class="pe-head" id="cabecera">
     <div>
       <h1 class="pe-title">Panel de entrenamiento</h1>
-      <p class="pe-lede" id="resumen-frase">Llevas <b data-draw="t_km">—</b> km y <b data-draw="t_des">—</b> m de desnivel en <span data-draw="t_anio">—</span>: el <b data-draw="t_pct">—</b> % de tu objetivo de distancia. A este ritmo cerrarás el año con <b data-draw="t_proy">—</b> km.</p>
+      <p class="pe-lede" id="resumen-frase"><span class="pe-curso">Llevas</span><span class="pe-pasado" hidden>Cerraste <span data-draw="t_anio">—</span> con</span> <b data-draw="t_km">—</b> km y <b data-draw="t_des">—</b> m de desnivel<span class="pe-curso"> en <span data-draw="t_anio">—</span></span>: el <b data-draw="t_pct">—</b> % de tu objetivo de distancia.<span class="pe-curso"> A este ritmo cerrarás el año con <b data-draw="t_proy">—</b> km.</span></p>
     </div>
     <label class="pe-ctl">Temporada
       <select class="dash-select" id="anio" aria-label="Temporada">
@@ -61,7 +61,7 @@
           <h2 class="pe-h2">Acumulado del año frente al objetivo</h2>
           <p class="pe-sub">Línea discontinua: ritmo constante hasta la meta el 31 de diciembre. Punteada: proyección al ritmo actual.</p>
         </div>
-        <div class="pe-tabs" role="group" aria-label="Métrica">
+        <div class="pe-tabs" role="group" aria-label="Métrica" data-for="acum">
           <button type="button" data-m="km" aria-pressed="true">Km</button>
           <button type="button" data-m="desnivel_m" aria-pressed="false">Desnivel</button>
           <button type="button" data-m="horas" aria-pressed="false">Horas</button>
@@ -82,6 +82,43 @@
       <h3 class="pe-h2" style="font-size:15px">Potencia</h3>
       <p class="pe-s">FTP <b data-draw="ftp">—</b> W · <b data-draw="wkg">—</b> W/kg</p>
     </div>
+  </section>
+
+  <section class="pe-row">
+    <div class="pe-card" id="historial">
+      <div class="pe-cardhead">
+        <div>
+          <h2 class="pe-h2">Historial por temporadas</h2>
+          <p class="pe-sub">Total de cada año. La barra clara del año en curso es su proyección a 31 de diciembre.</p>
+        </div>
+        <div class="pe-tabs" role="group" aria-label="Métrica" data-for="historial">
+          <button type="button" data-m="km" aria-pressed="true">Km</button>
+          <button type="button" data-m="desnivel_m" aria-pressed="false">Desnivel</button>
+          <button type="button" data-m="horas" aria-pressed="false">Horas</button>
+        </div>
+      </div>
+      <div class="pe-fig sm" data-draw="historial"></div>
+    </div>
+    <div class="pe-card" id="bicis">
+      <h2 class="pe-h2">Km por bici esta temporada</h2>
+      <p class="pe-sub">Según la bici asignada en cada actividad.</p>
+      <div class="pe-list" data-draw="bicis"></div>
+    </div>
+  </section>
+
+  <section class="pe-card" id="meses">
+    <div class="pe-cardhead">
+      <div>
+        <h2 class="pe-h2">Mes a mes frente al año anterior</h2>
+        <p class="pe-sub"><span class="pe-sw pe-sw-a"></span><span data-draw="mes_a">—</span> · <span class="pe-sw pe-sw-b"></span><span data-draw="mes_b">—</span></p>
+      </div>
+      <div class="pe-tabs" role="group" aria-label="Métrica" data-for="meses">
+          <button type="button" data-m="km" aria-pressed="true">Km</button>
+          <button type="button" data-m="desnivel_m" aria-pressed="false">Desnivel</button>
+          <button type="button" data-m="horas" aria-pressed="false">Horas</button>
+        </div>
+    </div>
+    <div class="pe-fig sm" data-draw="meses"></div>
   </section>
 
   <section class="pe-card" id="semanal">
@@ -120,7 +157,7 @@
       <h2 class="pe-h2">Últimas actividades</h2>
       <div class="pe-scroll">
         <table class="pe-t">
-          <thead><tr><th>Fecha</th><th>Actividad</th><th class="hm">Tipo</th><th class="n">Km</th><th class="n">Desn. m</th><th class="n hm">Horas</th><th class="n hm">Esfuerzo</th></tr></thead>
+          <thead><tr><th>Fecha</th><th>Actividad</th><th class="hm">Tipo</th><th class="n">Km</th><th class="n">Desn. m</th><th class="n hm">Horas</th><th class="n hm">FC media</th><th class="n hm">Vatios</th><th class="n hm">Esfuerzo</th></tr></thead>
           <tbody data-draw="recientes"></tbody>
         </table>
       </div>

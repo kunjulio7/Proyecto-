@@ -9,7 +9,6 @@ import {cifrar} from './cifrado.mjs';
 import {necesita, pedirToken, leerRefreshToken, guardarRefreshToken, api} from './strava.mjs';
 
 const salida = process.argv[2] || 'dist';
-const AÑOS = 3; // temporada actual y las dos anteriores
 mkdirSync(salida, {recursive: true});
 
 writeFileSync(join(salida, 'config.json'), JSON.stringify({
@@ -35,15 +34,16 @@ const atleta = await api(token, '/athlete');
 let zonas = null;
 try { zonas = await api(token, '/athlete/zones'); } catch (e) { console.log(`Sin zonas: ${e.message}`); }
 
-const hoy = new Date();
-const desde = Date.UTC(hoy.getUTCFullYear() - (AÑOS - 1), 0, 1) / 1000;
+// Todo el historial, de 200 en 200 (unas 5 peticiones por cada 1.000 actividades;
+// Strava permite 100 cada 15 minutos).
 const brutas = [];
-for (let page = 1; page < 60; page++) {
-  const lote = await api(token, '/athlete/activities', {after: desde, per_page: 200, page});
+for (let page = 1; page <= 80; page++) {
+  const lote = await api(token, '/athlete/activities', {per_page: 200, page});
   brutas.push(...lote);
   if (lote.length < 200) break;
 }
-console.log(`${brutas.length} actividades descargadas desde ${new Date(desde * 1000).toISOString().slice(0, 10)}.`);
+const primera = brutas.map((a) => String(a.start_date_local || '')).sort()[0] || '';
+console.log(`${brutas.length} actividades descargadas desde ${primera.slice(0, 10)}.`);
 
 const r1 = (x) => Math.round(x * 10) / 10;
 const actividades = brutas.map((a) => ({
@@ -57,6 +57,9 @@ const actividades = brutas.map((a) => ({
   vel_kmh: a.average_speed ? r1(a.average_speed * 3.6) : null,
   esfuerzo: a.suffer_score ?? null,
   np: a.device_watts && a.weighted_average_watts ? Math.round(a.weighted_average_watts) : null,
+  w: a.device_watts && a.average_watts ? Math.round(a.average_watts) : null,
+  fc: a.has_heartrate && a.average_heartrate ? Math.round(a.average_heartrate) : null,
+  material: a.gear_id || null,
   kudos: a.kudos_count ?? 0,
   prs: a.pr_count ?? 0
 })).sort((a, b) => b.fecha.localeCompare(a.fecha));
