@@ -19,6 +19,8 @@ const CACHE_FILE = process.env.CACHE_FILE || '.cache/strava.enc.json';
 const DIAS_SEGMENTOS = 60;     // logros de segmentos de los últimos 60 días
 const DIAS_EXTRA_STREAMS = 120; // además de la temporada en curso
 const MAX_DETALLES = Number(process.env.MAX_DETALLES || 450); // por ejecución
+// Súbelo cuando cambien los campos que se guardan de cada actividad: fuerza una descarga completa.
+const ESQUEMA = 3;
 mkdirSync(salida, {recursive: true});
 
 writeFileSync(join(salida, 'config.json'), JSON.stringify({
@@ -91,7 +93,7 @@ const fila = (a) => ({
 });
 
 const semana = 7 * 864e5;
-const completa = !cache.completa || Date.now() - Date.parse(cache.completa) > semana || !Object.keys(cache.actividades).length;
+const completa = cache.esquema !== ESQUEMA || process.env.DESCARGA_COMPLETA === '1' || !cache.completa || Date.now() - Date.parse(cache.completa) > semana || !Object.keys(cache.actividades).length;
 const tsMax = Math.max(0, ...Object.values(cache.actividades).map((a) => a.ts));
 const desde = completa ? 0 : tsMax - 45 * 86400;
 const nuevas = [];
@@ -105,6 +107,7 @@ for (let page = 1; page <= 80; page++) {
 if (completa) {
   cache.actividades = {};
   cache.completa = new Date().toISOString();
+  cache.esquema = ESQUEMA;
 } else {
   for (const [id, a] of Object.entries(cache.actividades)) if (a.ts >= desde) delete cache.actividades[id];
 }

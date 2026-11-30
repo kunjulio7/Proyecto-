@@ -6,6 +6,11 @@ on:
     - cron: '23 4 * * *'
     - cron: '47 18 * * *'
   workflow_dispatch:
+    inputs:
+      completa:
+        description: 'Volver a descargar todas las actividades (no solo las recientes)'
+        type: boolean
+        default: false
   workflow_run:
     workflows: ['Conectar Strava']
     types: [completed]
@@ -57,6 +62,7 @@ jobs:
           STRAVA_CLIENT_SECRET: ${{ secrets.STRAVA_CLIENT_SECRET }}
           PANEL_PASSWORD: ${{ secrets.PANEL_PASSWORD }}
           PANEL_NOMBRE: ${{ secrets.PANEL_NOMBRE }}
+          DESCARGA_COMPLETA: ${{ inputs.completa && '1' || '0' }}
         run: node scripts/actualizar-datos.mjs dist
       - name: Guardar caché de Strava
         if: always()
