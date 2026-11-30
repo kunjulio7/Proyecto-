@@ -84,6 +84,38 @@
     </div>
   </section>
 
+  <section class="pe-card" id="forma">
+    <h2 class="pe-h2">Forma, fatiga y frescura</h2>
+    <p class="pe-sub">Carga diaria = esfuerzo relativo de Strava. Forma: media de 42 días. Fatiga: media de 7 días. Frescura: forma menos fatiga.</p>
+    <div class="pe-ftiles" data-draw="forma_tiles"></div>
+    <div class="pe-fig sm" data-draw="forma"></div>
+    <div class="pe-legend"><span style="--sw:#2f6fde">Forma</span><span style="--sw:#e0457b">Fatiga</span><span style="--sw:var(--cds-chart-reference)">Frescura</span></div>
+  </section>
+
+  <section class="pe-card" id="curva-potencia">
+    <h2 class="pe-h2">Curva de potencia</h2>
+    <p class="pe-sub">Tus mejores vatios medios para cada duración. <span class="pe-sw pe-sw-a"></span>Temporada <span data-draw="t_anio">—</span> · <span class="pe-sw" style="background:#2f6fde"></span>Últimas 6 semanas</p>
+    <div class="pe-pw" data-draw="curva_tiles"></div>
+    <div class="pe-fig sm" data-draw="curva" style="margin-top:12px"></div>
+    <p class="pe-s" data-draw="curva_nota"></p>
+  </section>
+
+  <section class="pe-card" id="zonas">
+    <div class="pe-cardhead">
+      <div>
+        <h2 class="pe-h2">Tiempo en zonas</h2>
+        <p class="pe-sub">Horas por semana en cada zona, últimas 12 semanas.</p>
+      </div>
+      <div class="pe-tabs" role="group" aria-label="Tipo de zona" data-for="zonas">
+        <button type="button" data-m="zfc" aria-pressed="true">Pulso</button>
+        <button type="button" data-m="zw" aria-pressed="false">Potencia</button>
+      </div>
+    </div>
+    <div class="pe-fig sm" data-draw="zonas"></div>
+    <div class="pe-legend" data-draw="zonas_leyenda"></div>
+    <p class="pe-s" data-draw="zonas_nota"></p>
+  </section>
+
   <section class="pe-row">
     <div class="pe-card" id="historial">
       <div class="pe-cardhead">
@@ -167,6 +199,18 @@
       <p class="pe-sub">Kilómetros acumulados por bici y calzado activos.</p>
       <div class="pe-list" data-draw="material"></div>
     </div>
+  </section>
+
+  <section class="pe-card" id="logros">
+    <h2 class="pe-h2">Logros en segmentos</h2>
+    <p class="pe-sub">Mejores marcas personales y puestos en el top 10 de los últimos 60 días.</p>
+    <div class="pe-scroll">
+      <table class="pe-t">
+        <thead><tr><th>Fecha</th><th>Segmento</th><th class="n hm">Distancia</th><th class="n hm">Pend.</th><th class="n">Tiempo</th><th>Logro</th></tr></thead>
+        <tbody data-draw="logros"></tbody>
+      </table>
+    </div>
+    <details class="pe-more" id="logros-mas"><summary>Ver más logros</summary></details>
   </section>
 
   <section class="pe-card" id="editar-objetivos">

@@ -15,7 +15,7 @@
   const fFecha = (d) => `${d.getUTCDate()} ${MES[d.getUTCMonth()]}`;
   const year = () => Number(String(dash.params().inicio || '').slice(0, 4)) || new Date().getFullYear();
   const UNIT = {km: 'km', desnivel_m: 'm', horas: 'h', actividades: ''};
-  window.pe = {LOC, fInt, f1, f2, dep, colOf, parse, fDia, fFecha, year, ORDER, UNIT, MES, metric: 'km', metrics: {acum: 'km', historial: 'km', meses: 'km'}};
+  window.pe = {LOC, fInt, f1, f2, dep, colOf, parse, fDia, fFecha, year, ORDER, UNIT, MES, metric: 'km', metrics: {acum: 'km', historial: 'km', meses: 'km', zonas: 'zfc'}};
 
   // Objetivos por defecto si no has guardado los tuyos en este navegador.
   const OBJETIVOS = {km: 14000, desnivel_m: 250000, horas: 700, actividades: 420};
@@ -159,6 +159,73 @@
     }
   });
 
+  // Forma (CTL), fatiga (ATL) y frescura (TSB) con el esfuerzo relativo como carga diaria.
+  dash.calc('carga', {
+    inputs: ['todas'],
+    fn: (todas) => {
+      const dia = new Map();
+      for (const a of todas) { const k = a.fecha.slice(0, 10); dia.set(k, (dia.get(k) || 0) + (+a.esfuerzo || 0)); }
+      if (!dia.size) return [];
+      const ini = new Date([...dia.keys()].sort()[0] + 'T00:00:00Z'), hoy = new Date();
+      const fin = new Date(Date.UTC(hoy.getFullYear(), hoy.getMonth(), hoy.getDate()));
+      let ctl = 0, atl = 0;
+      const out = [];
+      for (let d = ini; d <= fin; d = new Date(d.getTime() + 864e5)) {
+        const k = d.toISOString().slice(0, 10), c = dia.get(k) || 0;
+        const tsb = ctl - atl;
+        ctl += (c - ctl) / 42; atl += (c - atl) / 7;
+        out.push({fecha: k, carga: c, forma: Math.round(ctl), fatiga: Math.round(atl), frescura: Math.round(tsb)});
+      }
+      return out.slice(-182);
+    }
+  });
+
+  const DUR = [5, 15, 30, 60, 120, 300, 600, 1200, 1800, 3600, 5400, 7200, 10800];
+  dash.calc('curva', {
+    inputs: ['detalles', 'perfil'],
+    fn: (detalles, perfil) => {
+      const y = String(year()), hace42 = new Date(Date.now() - 42 * 864e5).toISOString().slice(0, 19);
+      const kg = Number(perfil[0]?.peso_kg) || null;
+      const n = {temporada: 0, reciente: 0};
+      const best = Object.fromEntries(DUR.map((d) => [d, {d, temporada: null, t_fecha: null, reciente: null, wkg: null}]));
+      for (const a of detalles) {
+        if (!a.curva) continue;
+        const enT = a.fecha.startsWith(y), enR = a.fecha >= hace42;
+        if (enT) n.temporada++;
+        if (enR) n.reciente++;
+        for (const d of DUR) {
+          const v = a.curva[d];
+          if (!v) continue;
+          if (enT && v > (best[d].temporada || 0)) { best[d].temporada = v; best[d].t_fecha = a.fecha; }
+          if (enR && v > (best[d].reciente || 0)) best[d].reciente = v;
+        }
+      }
+      return DUR.map((d) => ({...best[d], wkg: kg && best[d].temporada ? Math.round(best[d].temporada / kg * 100) / 100 : null, n_temporada: n.temporada, n_reciente: n.reciente}));
+    }
+  });
+
+  dash.calc('zonas_sem', {
+    inputs: ['detalles'],
+    fn: (detalles) => {
+      const lunes = (s) => { const d = new Date(s.slice(0, 10) + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return d.toISOString().slice(0, 10); };
+      const hoy = new Date().toISOString().slice(0, 10);
+      const semanas = [];
+      for (let i = 11; i >= 0; i--) { const d = new Date(lunes(hoy) + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - 7 * i); semanas.push(d.toISOString().slice(0, 10)); }
+      const m = new Map(semanas.map((s) => [s, {semana: s, zfc: [], zw: []}]));
+      for (const a of detalles) {
+        const r = m.get(lunes(a.fecha));
+        if (!r) continue;
+        for (const k of ['zfc', 'zw']) (a[k] || []).forEach((v, i) => { r[k][i] = (r[k][i] || 0) + v / 3600; });
+      }
+      return [...m.values()];
+    }
+  });
+
+  dash.calc('logros', {
+    inputs: ['segmentos'],
+    fn: (segmentos) => [...segmentos].sort((a, b) => b.fecha.localeCompare(a.fecha) || (a.kom_rank || 99) - (b.kom_rank || 99))
+  });
+
   dash.calc('wkg', {
     inputs: ['zonas', 'perfil'],
     fn: (zonas, perfil) => {
@@ -181,7 +248,7 @@
         window.pe.metrics[target] = b.dataset.m;
         if (target === 'acum') window.pe.metric = b.dataset.m;
         for (const o of g.querySelectorAll('button')) o.setAttribute('aria-pressed', String(o === b));
-        dash.draw(target);
+        for (const n of [target, target + '_leyenda', target + '_nota']) dash.draw(n);
       });
     }
   }
@@ -191,6 +258,14 @@
     for (const e of document.querySelectorAll('.pe-curso')) e.hidden = !enCurso;
     for (const e of document.querySelectorAll('.pe-pasado')) e.hidden = enCurso;
   });
+
+  for (const d of document.querySelectorAll('#logros-mas')) {
+    d.addEventListener('toggle', () => {
+      window.pe.logrosTodos = d.open;
+      for (const tr of document.querySelectorAll('.pe-extra')) tr.hidden = !d.open;
+      d.querySelector('summary').textContent = d.open ? 'Ver menos' : 'Ver más logros';
+    });
+  }
 
   const ids = {km: 'g-km', desnivel_m: 'g-desnivel', horas: 'g-horas', actividades: 'g-act'};
   dash.onData(() => {

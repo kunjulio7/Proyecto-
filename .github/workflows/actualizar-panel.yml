@@ -26,6 +26,7 @@ jobs:
   publicar:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
+    timeout-minutes: 100
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
@@ -36,6 +37,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # Caché cifrada con el detalle ya descargado de cada actividad.
+      - name: Recuperar caché de Strava
+        uses: actions/cache/restore@v4
+        with:
+          path: .cache
+          key: strava-cache-${{ github.run_id }}
+          restore-keys: strava-cache-
       - name: Preparar web
         run: cp -r site dist
       - name: Descargar y cifrar datos de Strava
@@ -44,6 +52,12 @@ jobs:
           STRAVA_CLIENT_SECRET: ${{ secrets.STRAVA_CLIENT_SECRET }}
           PANEL_PASSWORD: ${{ secrets.PANEL_PASSWORD }}
         run: node scripts/actualizar-datos.mjs dist
+      - name: Guardar caché de Strava
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .cache
+          key: strava-cache-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Guardar el token renovado
         run: |
           if [ -n "$(git status --porcelain .strava)" ]; then

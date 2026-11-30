@@ -37,12 +37,24 @@ En el repo: **Settings → Secrets and variables → Actions → New repository 
 
 En el móvil, «Añadir a pantalla de inicio» para tenerlo como una app.
 
+## Qué muestra
+
+- Objetivos del año con proyección y comparación con el año anterior a la misma fecha.
+- Acumulado frente al objetivo, historial por temporadas y mes a mes.
+- Forma, fatiga y frescura (CTL/ATL/TSB con el esfuerzo relativo de Strava).
+- Curva de potencia (temporada y últimas 6 semanas) y tiempo en zonas de pulso y potencia.
+- Logros en segmentos (mejores marcas y top 10) de los últimos 60 días.
+- Horas por semana y disciplina, calendario, últimas actividades, km por bici, material y racha.
+
+La curva de potencia, las zonas y los segmentos necesitan el detalle de cada actividad. Para respetar los límites de Strava (100 peticiones cada 15 minutos, 1.000 al día) se descargan poco a poco, de lo más reciente a lo más antiguo, y se guardan en una caché cifrada de GitHub Actions: la primera vez pueden hacer falta 2 o 3 actualizaciones para completar la temporada.
+
 ## Cómo funciona
 
 | Pieza | Qué hace |
 |---|---|
 | `site/` | La web: pide la contraseña, descifra `data.enc.json` en el navegador y dibuja el panel. |
 | `scripts/actualizar-datos.mjs` | Descarga perfil, zonas, material y todo tu historial de actividades, calcula la racha y cifra el resultado. |
+| `scripts/analisis.mjs` | Curva de potencia y tiempo en zonas a partir de los datos segundo a segundo. |
 | `scripts/conectar.mjs` | Cambia el código de autorización por un token de Strava. |
 | `.strava/token.enc.json` | El token de Strava, cifrado con tu Client Secret (solo las Actions pueden leerlo). |
 | `.github/workflows/` | `Conectar Strava` (una vez) y `Actualizar panel` (06:23 y 20:47 hora peninsular en verano). |

@@ -81,7 +81,8 @@
     sel.replaceChildren(...years.map((v) => new Option(String(v), String(v))));
     sel.value = String(y);
     const d = new Date(datos.generado);
-    document.getElementById('actualizado').textContent = d.toLocaleString('es-ES', {day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit'});
+    document.getElementById('actualizado').textContent = d.toLocaleString('es-ES', {day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit'}) +
+      (datos.pendientes > 0 ? ` (aún descargando el detalle de ${datos.pendientes} actividades)` : '');
     show('panel');
     run();
     let t;
