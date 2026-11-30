@@ -22,6 +22,7 @@ En el repo: **Settings → Secrets and variables → Actions → New repository 
 | `STRAVA_CLIENT_ID` | el Client ID de Strava |
 | `STRAVA_CLIENT_SECRET` | el Client Secret de Strava |
 | `PANEL_PASSWORD` | la contraseña con la que abrirás el panel (larga: es lo que protege tus datos) |
+| `PANEL_NOMBRE` | *(opcional)* el nombre que aparece arriba del panel; si no está, se usa el de Strava |
 
 ### 3. Activa GitHub Pages
 **Settings → Pages → Build and deployment → Source: GitHub Actions**.

@@ -77,6 +77,8 @@
     const years = [...new Set((D.actividades || []).map((a) => Number(String(a.fecha).slice(0, 4))))].sort((a, b) => b - a);
     const y = years.includes(thisYear) ? thisYear : (years[0] || thisYear);
     params = {inicio: `${y}-01-01T00:00:00`, fin: `${y}-12-31T23:59:59`};
+    const nombre = (D.perfil && D.perfil[0] && D.perfil[0].nombre_completo) || '';
+    if (nombre) { const n = document.getElementById('nombre-atleta'); if (n) n.textContent = nombre; }
     const sel = document.getElementById('anio');
     sel.replaceChildren(...years.map((v) => new Option(String(v), String(v))));
     sel.value = String(y);

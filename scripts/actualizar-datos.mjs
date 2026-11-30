@@ -190,7 +190,7 @@ const datos = {
     actividades: actividades.map(({ts, manual, ...a}) => a),
     racha,
     zonas: [{ftp, fc_zonas: zonasFc, w_zonas: zonasW}],
-    perfil: [{nombre: atleta.firstname || '', peso_kg: atleta.weight ?? null}],
+    perfil: [{nombre: atleta.firstname || '', nombre_completo: (process.env.PANEL_NOMBRE || [atleta.firstname, atleta.lastname].filter(Boolean).join(' ')).trim(), peso_kg: atleta.weight ?? null}],
     material,
     detalles,
     segmentos
