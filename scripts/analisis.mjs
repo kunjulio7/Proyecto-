@@ -1,0 +1,55 @@
+// Cálculos sobre los datos segundo a segundo (streams) de una actividad.
+
+// Duraciones de la curva de potencia, en segundos.
+export const DURACIONES = [5, 15, 30, 60, 120, 300, 600, 1200, 1800, 3600, 5400, 7200, 10800];
+
+// Pasa un stream con tiempos irregulares a un valor por segundo. Los huecos de más
+// de 10 s (pausas) cuentan como 0 W, igual que hace Strava con la potencia.
+export function porSegundo(tiempos, valores) {
+  const n = tiempos.length;
+  if (!n || n !== valores.length) return [];
+  const total = Math.min(tiempos[n - 1] - tiempos[0] + 1, 6 * 3600 * 4);
+  const out = new Float64Array(Math.max(0, total));
+  for (let i = 0; i < n; i++) {
+    const t0 = tiempos[i] - tiempos[0];
+    const t1 = i + 1 < n ? tiempos[i + 1] - tiempos[0] : t0 + 1;
+    const v = Number(valores[i]) || 0;
+    const tope = t1 - t0 > 10 ? t0 + 1 : t1;
+    for (let t = t0; t < tope && t < total; t++) out[t] = v;
+  }
+  return out;
+}
+
+// Mejor media de potencia para cada duración.
+export function curvaPotencia(tiempos, vatios) {
+  const s = porSegundo(tiempos, vatios);
+  if (s.length < DURACIONES[0]) return null;
+  const pre = new Float64Array(s.length + 1);
+  for (let i = 0; i < s.length; i++) pre[i + 1] = pre[i] + s[i];
+  const curva = {};
+  for (const d of DURACIONES) {
+    if (d > s.length) break;
+    let best = 0;
+    for (let i = d; i <= s.length; i++) { const m = pre[i] - pre[i - d]; if (m > best) best = m; }
+    curva[d] = Math.round(best / d);
+  }
+  return curva;
+}
+
+// Segundos pasados en cada zona. `limites` son los mínimos de cada zona (ascendentes).
+export function tiempoEnZonas(tiempos, valores, limites) {
+  if (!tiempos.length || tiempos.length !== valores.length || !limites?.length) return null;
+  const out = new Array(limites.length).fill(0);
+  for (let i = 0; i < tiempos.length; i++) {
+    const dt = i + 1 < tiempos.length ? Math.min(tiempos[i + 1] - tiempos[i], 10) : 1;
+    const v = Number(valores[i]);
+    if (!(v > 0) || dt <= 0) continue;
+    let z = 0;
+    while (z + 1 < limites.length && v >= limites[z + 1]) z++;
+    out[z] += dt;
+  }
+  return out;
+}
+
+// Zonas de potencia de Strava (7 zonas, % del FTP): mínimos de cada zona.
+export const zonasPotencia = (ftp) => [0, 0.56, 0.76, 0.91, 1.06, 1.21, 1.51].map((p) => Math.round(p * ftp));

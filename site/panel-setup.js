@@ -15,7 +15,7 @@
   const fFecha = (d) => `${d.getUTCDate()} ${MES[d.getUTCMonth()]}`;
   const year = () => Number(String(dash.params().inicio || '').slice(0, 4)) || new Date().getFullYear();
   const UNIT = {km: 'km', desnivel_m: 'm', horas: 'h', actividades: ''};
-  window.pe = {LOC, fInt, f1, f2, dep, colOf, parse, fDia, fFecha, year, ORDER, UNIT, metric: 'km'};
+  window.pe = {LOC, fInt, f1, f2, dep, colOf, parse, fDia, fFecha, year, ORDER, UNIT, MES, metric: 'km', metrics: {acum: 'km', historial: 'km', meses: 'km', zonas: 'zfc'}};
 
   // Objetivos por defecto si no has guardado los tuyos en este navegador.
   const OBJETIVOS = {km: 14000, desnivel_m: 250000, horas: 700, actividades: 420};
@@ -85,6 +85,147 @@
     }
   });
 
+  // Hasta qué día del año comparar: hoy si es la temporada en curso, el año entero si no.
+  const corte = (y) => {
+    const hoy = new Date();
+    return y === hoy.getFullYear() ? `${String(hoy.getMonth() + 1).padStart(2, '0')}-${String(hoy.getDate()).padStart(2, '0')}T23:59:59` : '12-31T23:59:59';
+  };
+  const sumar = (arr) => {
+    const t = {km: 0, desnivel_m: 0, horas: 0, actividades: 0};
+    for (const a of arr) { t.km += +a.km || 0; t.desnivel_m += +a.desnivel_m || 0; t.horas += +a.horas || 0; t.actividades += 1; }
+    return t;
+  };
+
+  // Temporada elegida frente a la anterior, ambas hasta la misma fecha.
+  dash.calc('comparativa', {
+    inputs: ['todas'],
+    fn: (todas) => {
+      const y = year(), c = corte(y);
+      const enRango = (yy) => todas.filter((a) => a.fecha.startsWith(String(yy)) && a.fecha.slice(5) <= c);
+      const act = sumar(enRango(y)), ant = sumar(enRango(y - 1));
+      return Object.keys(act).map((m) => ({metrica: m, anio_anterior: y - 1, actual: Math.round(act[m]), anterior: Math.round(ant[m]),
+        dif_pct: ant[m] > 0 ? Math.round((act[m] / ant[m] - 1) * 100) : null}));
+    }
+  });
+
+  dash.calc('por_anio', {
+    inputs: ['todas'],
+    fn: (todas) => {
+      const m = new Map();
+      for (const a of todas) {
+        const y = Number(a.fecha.slice(0, 4));
+        const t = m.get(y) || {anio: y, km: 0, desnivel_m: 0, horas: 0, actividades: 0};
+        t.km += +a.km || 0; t.desnivel_m += +a.desnivel_m || 0; t.horas += +a.horas || 0; t.actividades++;
+        m.set(y, t);
+      }
+      const hoy = new Date(), yh = hoy.getFullYear();
+      const frac = (hoy - new Date(yh, 0, 1)) / (new Date(yh + 1, 0, 1) - new Date(yh, 0, 1));
+      return [...m.values()].sort((a, b) => a.anio - b.anio).map((t) => {
+        const r = {anio: t.anio, km: Math.round(t.km), desnivel_m: Math.round(t.desnivel_m), horas: Math.round(t.horas), actividades: t.actividades};
+        if (t.anio === yh && frac > 0) for (const k of ['km', 'desnivel_m', 'horas']) r[k + '_proy'] = Math.round(t[k] / frac);
+        return r;
+      });
+    }
+  });
+
+  dash.calc('por_mes', {
+    inputs: ['todas'],
+    fn: (todas) => {
+      const y = year();
+      const rows = Array.from({length: 12}, (_, i) => ({mes: i + 1, km: 0, desnivel_m: 0, horas: 0, km_ant: 0, desnivel_m_ant: 0, horas_ant: 0}));
+      for (const a of todas) {
+        const yy = Number(a.fecha.slice(0, 4)), mm = Number(a.fecha.slice(5, 7)) - 1;
+        const suf = yy === y ? '' : yy === y - 1 ? '_ant' : null;
+        if (suf === null) continue;
+        rows[mm]['km' + suf] += +a.km || 0; rows[mm]['desnivel_m' + suf] += +a.desnivel_m || 0; rows[mm]['horas' + suf] += +a.horas || 0;
+      }
+      return rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, Math.round(v)])));
+    }
+  });
+
+  dash.calc('bicis', {
+    inputs: ['actividades', 'material'],
+    fn: (actividades, material) => {
+      const nombres = new Map(material.map((g) => [g.id, g.nombre]));
+      const m = new Map();
+      for (const a of actividades) {
+        if (!/Ride$/.test(a.deporte)) continue;
+        const id = a.material || 'sin';
+        const r = m.get(id) || {id, nombre: id === 'sin' ? 'Sin bici asignada' : (nombres.get(id) || 'Bici retirada'), km: 0, salidas: 0};
+        r.km += +a.km || 0; r.salidas++;
+        m.set(id, r);
+      }
+      return [...m.values()].map((r) => ({...r, km: Math.round(r.km)})).sort((a, b) => b.km - a.km);
+    }
+  });
+
+  // Forma (CTL), fatiga (ATL) y frescura (TSB) con el esfuerzo relativo como carga diaria.
+  dash.calc('carga', {
+    inputs: ['todas'],
+    fn: (todas) => {
+      const dia = new Map();
+      for (const a of todas) { const k = a.fecha.slice(0, 10); dia.set(k, (dia.get(k) || 0) + (+a.esfuerzo || 0)); }
+      if (!dia.size) return [];
+      const ini = new Date([...dia.keys()].sort()[0] + 'T00:00:00Z'), hoy = new Date();
+      const fin = new Date(Date.UTC(hoy.getFullYear(), hoy.getMonth(), hoy.getDate()));
+      let ctl = 0, atl = 0;
+      const out = [];
+      for (let d = ini; d <= fin; d = new Date(d.getTime() + 864e5)) {
+        const k = d.toISOString().slice(0, 10), c = dia.get(k) || 0;
+        const tsb = ctl - atl;
+        ctl += (c - ctl) / 42; atl += (c - atl) / 7;
+        out.push({fecha: k, carga: c, forma: Math.round(ctl), fatiga: Math.round(atl), frescura: Math.round(tsb)});
+      }
+      return out.slice(-182);
+    }
+  });
+
+  const DUR = [5, 15, 30, 60, 120, 300, 600, 1200, 1800, 3600, 5400, 7200, 10800];
+  dash.calc('curva', {
+    inputs: ['detalles', 'perfil'],
+    fn: (detalles, perfil) => {
+      const y = String(year()), hace42 = new Date(Date.now() - 42 * 864e5).toISOString().slice(0, 19);
+      const kg = Number(perfil[0]?.peso_kg) || null;
+      const n = {temporada: 0, reciente: 0};
+      const best = Object.fromEntries(DUR.map((d) => [d, {d, temporada: null, t_fecha: null, reciente: null, wkg: null}]));
+      for (const a of detalles) {
+        if (!a.curva) continue;
+        const enT = a.fecha.startsWith(y), enR = a.fecha >= hace42;
+        if (enT) n.temporada++;
+        if (enR) n.reciente++;
+        for (const d of DUR) {
+          const v = a.curva[d];
+          if (!v) continue;
+          if (enT && v > (best[d].temporada || 0)) { best[d].temporada = v; best[d].t_fecha = a.fecha; }
+          if (enR && v > (best[d].reciente || 0)) best[d].reciente = v;
+        }
+      }
+      return DUR.map((d) => ({...best[d], wkg: kg && best[d].temporada ? Math.round(best[d].temporada / kg * 100) / 100 : null, n_temporada: n.temporada, n_reciente: n.reciente}));
+    }
+  });
+
+  dash.calc('zonas_sem', {
+    inputs: ['detalles'],
+    fn: (detalles) => {
+      const lunes = (s) => { const d = new Date(s.slice(0, 10) + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return d.toISOString().slice(0, 10); };
+      const hoy = new Date().toISOString().slice(0, 10);
+      const semanas = [];
+      for (let i = 11; i >= 0; i--) { const d = new Date(lunes(hoy) + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - 7 * i); semanas.push(d.toISOString().slice(0, 10)); }
+      const m = new Map(semanas.map((s) => [s, {semana: s, zfc: [], zw: []}]));
+      for (const a of detalles) {
+        const r = m.get(lunes(a.fecha));
+        if (!r) continue;
+        for (const k of ['zfc', 'zw']) (a[k] || []).forEach((v, i) => { r[k][i] = (r[k][i] || 0) + v / 3600; });
+      }
+      return [...m.values()];
+    }
+  });
+
+  dash.calc('logros', {
+    inputs: ['segmentos'],
+    fn: (segmentos) => [...segmentos].sort((a, b) => b.fecha.localeCompare(a.fecha) || (a.kom_rank || 99) - (b.kom_rank || 99))
+  });
+
   dash.calc('wkg', {
     inputs: ['zonas', 'perfil'],
     fn: (zonas, perfil) => {
@@ -100,11 +241,29 @@
       dash.setParams({inicio: `${y}-01-01T00:00:00`, fin: `${y}-12-31T23:59:59`});
     });
   }
-  for (const b of document.querySelectorAll('.pe-tabs button')) {
-    b.addEventListener('click', () => {
-      window.pe.metric = b.dataset.m;
-      for (const o of document.querySelectorAll('.pe-tabs button')) o.setAttribute('aria-pressed', String(o === b));
-      dash.draw('acum');
+  for (const g of document.querySelectorAll('.pe-tabs')) {
+    const target = g.dataset.for || 'acum';
+    for (const b of g.querySelectorAll('button')) {
+      b.addEventListener('click', () => {
+        window.pe.metrics[target] = b.dataset.m;
+        if (target === 'acum') window.pe.metric = b.dataset.m;
+        for (const o of g.querySelectorAll('button')) o.setAttribute('aria-pressed', String(o === b));
+        for (const n of [target, target + '_leyenda', target + '_nota']) dash.draw(n);
+      });
+    }
+  }
+
+  dash.onData(() => {
+    const enCurso = year() >= new Date().getFullYear();
+    for (const e of document.querySelectorAll('.pe-curso')) e.hidden = !enCurso;
+    for (const e of document.querySelectorAll('.pe-pasado')) e.hidden = enCurso;
+  });
+
+  for (const d of document.querySelectorAll('#logros-mas')) {
+    d.addEventListener('toggle', () => {
+      window.pe.logrosTodos = d.open;
+      for (const tr of document.querySelectorAll('.pe-extra')) tr.hidden = !d.open;
+      d.querySelector('summary').textContent = d.open ? 'Ver menos' : 'Ver más logros';
     });
   }
 

@@ -43,6 +43,8 @@
         let o = [];
         try { const s = store.get(OBJ_KEY); if (s) o = [JSON.parse(s)]; } catch { o = []; }
         out = {status: 'ok', data: o};
+      } else if (id === 'todas') {
+        out = {status: 'ok', data: D.actividades || []};
       } else if (id === 'actividades') {
         const y = params.inicio.slice(0, 4);
         out = {status: 'ok', data: (D.actividades || []).filter((a) => String(a.fecha).startsWith(y))};
@@ -79,7 +81,8 @@
     sel.replaceChildren(...years.map((v) => new Option(String(v), String(v))));
     sel.value = String(y);
     const d = new Date(datos.generado);
-    document.getElementById('actualizado').textContent = d.toLocaleString('es-ES', {day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit'});
+    document.getElementById('actualizado').textContent = d.toLocaleString('es-ES', {day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit'}) +
+      (datos.pendientes > 0 ? ` (aún descargando el detalle de ${datos.pendientes} actividades)` : '');
     show('panel');
     run();
     let t;

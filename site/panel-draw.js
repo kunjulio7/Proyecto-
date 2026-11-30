@@ -47,6 +47,13 @@
       s2.append(' · faltan ', b4);
     } else if (r.actual >= r.meta) s2.append(' · objetivo cumplido');
     el.append(s2);
+    const C = dash.data('comparativa');
+    const cm = C.status === 'ok' && C.data ? C.data.find((x) => x.metrica === m) : null;
+    if (cm && cm.dif_pct !== null) {
+      const s3 = document.createElement('p'); s3.className = 'pe-cmp ' + (cm.dif_pct >= 0 ? 'pe-ok' : 'pe-bad');
+      s3.textContent = `${cm.dif_pct >= 0 ? '+' : '−'}${Math.abs(cm.dif_pct)} % vs ${cm.anio_anterior} a esta fecha (${P.fInt(cm.anterior)}${u ? ' ' + u : ''})`;
+      el.append(s3);
+    }
   });
 
   dash.draw('acum', (el) => {
@@ -195,7 +202,7 @@
     const rows = [...A.data].sort((a, b) => String(b.fecha).localeCompare(String(a.fecha))).slice(0, 10);
     for (const r of rows) {
       const tr = document.createElement('tr'); tr.dataset.key = r.id;
-      const cells = [[P.fDia(P.parse(r.fecha)), ''], [r.nombre, 'nm'], [P.dep(r.deporte), 'hm'], [P.f1(r.km), 'n'], [P.fInt(r.desnivel_m), 'n'], [P.f2(r.horas), 'n hm'], [r.esfuerzo == null ? '' : P.fInt(r.esfuerzo), 'n hm']];
+      const cells = [[P.fDia(P.parse(r.fecha)), ''], [r.nombre, 'nm'], [P.dep(r.deporte), 'hm'], [P.f1(r.km), 'n'], [P.fInt(r.desnivel_m), 'n'], [P.f2(r.horas), 'n hm'], [r.fc == null ? '' : P.fInt(r.fc), 'n hm'], [r.w == null ? '' : P.fInt(r.w), 'n hm'], [r.esfuerzo == null ? '' : P.fInt(r.esfuerzo), 'n hm']];
       for (const [t, c] of cells) { const td = document.createElement('td'); if (c) td.className = c; td.textContent = t; tr.append(td); }
       tb.append(tr);
     }
@@ -234,4 +241,244 @@
   });
   dash.draw('ftp', (el) => { const Z = dash.data('zonas'); Z.status === 'ok' && Z.data[0]?.ftp ? el.textContent = P.fInt(Z.data[0].ftp) : el.textContent = '—'; });
   dash.draw('wkg', (el) => { const w = dash.data('wkg'); w.status === 'ok' && w.data != null ? el.textContent = P.f2(w.data) : el.textContent = '—'; });
+
+  const nada = (el, msg) => { el.replaceChildren(); el.textContent = msg; };
+  const tip = (el) => { const t = document.createElement('div'); t.className = 'pe-tip'; t.hidden = true; el.append(t); return t; };
+  const corto = (v) => v >= 10000 ? P.fInt(v / 1000) + 'k' : P.fInt(v);
+
+  dash.draw('historial', (el) => {
+    const D = dash.data('por_anio'), m = P.metrics.historial, u = P.UNIT[m];
+    if (D.status !== 'ok' || !D.data || !D.data.length) return nada(el, '—');
+    const rows = D.data, W = el.clientWidth, H = 230, mg = {t: 22, r: 8, b: 24, l: 8};
+    const x = d3.scaleBand(rows.map((r) => r.anio), [mg.l, W - mg.r]).padding(0.25);
+    const yS = d3.scaleLinear([0, d3.max(rows, (r) => Math.max(r[m], r[m + '_proy'] || 0)) || 1], [H - mg.b, mg.t]);
+    const sel = P.year();
+    const svg = d3.create('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('height', H).attr('role', 'img').attr('aria-label', 'Total de cada temporada');
+    svg.append('g').selectAll('rect').data(rows.filter((r) => r[m + '_proy'])).join('rect')
+      .attr('x', (r) => x(r.anio)).attr('width', x.bandwidth()).attr('y', (r) => yS(r[m + '_proy'])).attr('height', (r) => yS(0) - yS(r[m + '_proy']))
+      .style('fill', dash.colors[0]).style('fill-opacity', 0.18);
+    svg.append('g').selectAll('rect').data(rows).join('rect')
+      .attr('x', (r) => x(r.anio)).attr('width', x.bandwidth()).attr('y', (r) => yS(r[m])).attr('height', (r) => yS(0) - yS(r[m])).attr('rx', 2)
+      .style('fill', (r) => r.anio === sel ? dash.colors[0] : 'var(--cds-chart-reference)').style('fill-opacity', (r) => r.anio === sel ? 1 : 0.45);
+    const small = x.bandwidth() < 34;
+    svg.append('g').selectAll('text').data(rows).join('text').attr('class', 'halo').attr('x', (r) => x(r.anio) + x.bandwidth() / 2)
+      .attr('y', (r) => yS(Math.max(r[m], r[m + '_proy'] || 0)) - 6).attr('text-anchor', 'middle').text((r) => small ? '' : corto(r[m]));
+    svg.append('g').selectAll('text').data(rows).join('text').attr('x', (r) => x(r.anio) + x.bandwidth() / 2).attr('y', H - 6).attr('text-anchor', 'middle')
+      .text((r, i) => (small && i % 2 && r.anio !== sel) ? '' : (small ? "'" + String(r.anio).slice(2) : r.anio));
+    el.replaceChildren(svg.node());
+    const t = tip(el);
+    svg.on('pointermove', (ev) => {
+      const [px] = d3.pointer(ev); const i = Math.floor((px - mg.l) / x.step()); const r = rows[i];
+      if (!r) { t.hidden = true; return; }
+      t.hidden = false;
+      t.textContent = `${r.anio}: ${P.fInt(r[m])} ${u} · ${r.actividades} act.` + (r[m + '_proy'] ? ` · proyección ${P.fInt(r[m + '_proy'])} ${u}` : '');
+      t.style.left = Math.min(Math.max(0, px - 90), Math.max(0, W - 280)) + 'px'; t.style.top = '0px';
+    }).on('pointerleave', () => { t.hidden = true; });
+  });
+
+  dash.draw('mes_a', (el) => { el.textContent = String(P.year()); });
+  dash.draw('mes_b', (el) => { el.textContent = String(P.year() - 1); });
+
+  dash.draw('meses', (el) => {
+    const D = dash.data('por_mes'), m = P.metrics.meses, u = P.UNIT[m];
+    if (D.status !== 'ok' || !D.data) return nada(el, '—');
+    const rows = D.data, W = el.clientWidth, H = 230, mg = {t: 10, r: 8, b: 24, l: 40};
+    const x0 = d3.scaleBand(rows.map((r) => r.mes), [mg.l, W - mg.r]).paddingInner(0.22);
+    const x1 = d3.scaleBand(['ant', 'act'], [0, x0.bandwidth()]).padding(0.06);
+    const yS = d3.scaleLinear([0, d3.max(rows, (r) => Math.max(r[m], r[m + '_ant'])) || 1], [H - mg.b, mg.t]).nice();
+    const svg = d3.create('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('height', H).attr('role', 'img').attr('aria-label', 'Total de cada mes frente al año anterior');
+    svg.append('g').selectAll('line').data(yS.ticks(4)).join('line').attr('x1', mg.l).attr('x2', W - mg.r).attr('y1', yS).attr('y2', yS).style('stroke', 'var(--cds-chart-grid)');
+    svg.append('g').selectAll('text').data(yS.ticks(4)).join('text').attr('x', mg.l - 6).attr('y', (d) => yS(d) + 4).attr('text-anchor', 'end').text(corto);
+    const g = svg.append('g').selectAll('g').data(rows).join('g').attr('transform', (r) => `translate(${x0(r.mes)},0)`);
+    g.append('rect').attr('x', x1('ant')).attr('width', x1.bandwidth()).attr('y', (r) => yS(r[m + '_ant'])).attr('height', (r) => yS(0) - yS(r[m + '_ant']))
+      .style('fill', 'var(--cds-chart-reference)').style('fill-opacity', 0.45);
+    g.append('rect').attr('x', x1('act')).attr('width', x1.bandwidth()).attr('y', (r) => yS(r[m])).attr('height', (r) => yS(0) - yS(r[m])).style('fill', dash.colors[0]);
+    svg.append('g').selectAll('text').data(rows).join('text').attr('x', (r) => x0(r.mes) + x0.bandwidth() / 2).attr('y', H - 6).attr('text-anchor', 'middle')
+      .text((r) => W < 520 ? P.MES[r.mes - 1][0].toUpperCase() : P.MES[r.mes - 1]);
+    el.replaceChildren(svg.node());
+    const t = tip(el), y = P.year();
+    svg.on('pointermove', (ev) => {
+      const [px] = d3.pointer(ev); const i = Math.floor((px - mg.l) / x0.step()); const r = rows[i];
+      if (!r) { t.hidden = true; return; }
+      t.hidden = false;
+      t.textContent = `${P.MES[r.mes - 1]}: ${y} ${P.fInt(r[m])} ${u} · ${y - 1} ${P.fInt(r[m + '_ant'])} ${u}`;
+      t.style.left = Math.min(Math.max(0, px - 90), Math.max(0, W - 280)) + 'px'; t.style.top = '0px';
+    }).on('pointerleave', () => { t.hidden = true; });
+  });
+
+  dash.draw('bicis', (el) => {
+    const B = dash.data('bicis');
+    el.replaceChildren();
+    if (B.status !== 'ok' || !B.data || !B.data.length) { el.textContent = 'Sin salidas en bici esta temporada.'; return; }
+    const max = d3.max(B.data, (g) => g.km) || 1;
+    for (const g of B.data) {
+      const li = document.createElement('div'); li.className = 'pe-li';
+      const n = document.createElement('span'); n.textContent = `${g.nombre} · ${g.salidas} salidas`;
+      const v = document.createElement('b'); v.textContent = P.fInt(g.km) + ' km';
+      const bar = document.createElement('div'); bar.className = 'pe-bar'; bar.style.setProperty('--pe-c', dash.colors[0]);
+      const i = document.createElement('i'); i.style.width = Math.max(1, g.km / max * 100) + '%'; bar.append(i);
+      li.append(n, v, bar); el.append(li);
+    }
+  });
+
+  const fDur = (d) => d < 60 ? d + ' s' : d < 3600 ? (d / 60) + ' min' : P.LOC.format(',.1~f')(d / 3600) + ' h';
+  const fT = (s) => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), ss = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`; };
+  const ZC = {zfc: ['#9ec5f5', '#4c9be8', '#f2b33d', '#f07a2e', '#d63a2a'], zw: ['#c6d4e1', '#7fb3e8', '#4caf7a', '#f2c13d', '#f07a2e', '#d63a2a', '#8e1f1f']};
+  const ZN = {zfc: ['Z1 Recuperación', 'Z2 Resistencia', 'Z3 Tempo', 'Z4 Umbral', 'Z5 Anaeróbico'], zw: ['Z1 Recuperación', 'Z2 Resistencia', 'Z3 Tempo', 'Z4 Umbral', 'Z5 VO2máx', 'Z6 Anaeróbico', 'Z7 Neuromuscular']};
+
+  dash.draw('forma_tiles', (el) => {
+    const C = dash.data('carga');
+    el.replaceChildren();
+    if (C.status !== 'ok' || !C.data?.length) { el.textContent = '—'; return; }
+    const h = C.data[C.data.length - 1], antes = C.data[Math.max(0, C.data.length - 29)];
+    const estado = h.frescura > 5 ? ['Fresco', 'pe-ok'] : h.frescura >= -10 ? ['Equilibrado', ''] : h.frescura >= -30 ? ['Cargando (zona productiva)', 'pe-ok'] : ['Riesgo de sobrecarga', 'pe-bad'];
+    const items = [['Forma', P.fInt(h.forma), `${h.forma - antes.forma >= 0 ? '+' : '−'}${P.fInt(Math.abs(h.forma - antes.forma))} en 4 semanas`],
+      ['Fatiga', P.fInt(h.fatiga), 'media de los últimos 7 días'], ['Frescura', (h.frescura > 0 ? '+' : '') + P.fInt(h.frescura), estado[0], estado[1]]];
+    for (const [k, v, sub, cls] of items) {
+      const c = document.createElement('div');
+      const a = document.createElement('p'); a.className = 'pe-k'; a.textContent = k;
+      const b = document.createElement('p'); b.className = 'pe-v'; b.style.fontSize = '28px'; b.textContent = v;
+      const d = document.createElement('p'); d.className = 'pe-s' + (cls ? ' ' + cls : ''); d.textContent = sub;
+      c.append(a, b, d); el.append(c);
+    }
+  });
+
+  dash.draw('forma', (el) => {
+    const C = dash.data('carga');
+    if (C.status !== 'ok' || !C.data?.length) return nada(el, '—');
+    const rows = C.data.map((r) => ({...r, d: new Date(r.fecha + 'T00:00:00Z')}));
+    const W = el.clientWidth, H = 230, mg = {t: 10, r: 10, b: 24, l: 34};
+    const x = d3.scaleUtc(d3.extent(rows, (r) => r.d), [mg.l, W - mg.r]);
+    const yS = d3.scaleLinear([Math.min(0, d3.min(rows, (r) => r.frescura)), d3.max(rows, (r) => Math.max(r.forma, r.fatiga)) || 1], [H - mg.b, mg.t]).nice();
+    const svg = d3.create('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('height', H).attr('role', 'img').attr('aria-label', 'Forma, fatiga y frescura de los últimos 6 meses');
+    svg.append('g').selectAll('line').data(yS.ticks(4)).join('line').attr('x1', mg.l).attr('x2', W - mg.r).attr('y1', yS).attr('y2', yS).style('stroke', 'var(--cds-chart-grid)');
+    svg.append('g').selectAll('text').data(yS.ticks(4)).join('text').attr('x', mg.l - 6).attr('y', (d) => yS(d) + 4).attr('text-anchor', 'end').text((d) => d);
+    const bw = Math.max(1, (W - mg.l - mg.r) / rows.length - 0.5);
+    svg.append('g').selectAll('rect').data(rows).join('rect').attr('x', (r) => x(r.d) - bw / 2).attr('width', bw)
+      .attr('y', (r) => yS(Math.max(0, r.frescura))).attr('height', (r) => Math.abs(yS(r.frescura) - yS(0)))
+      .style('fill', (r) => r.frescura < -30 ? 'var(--color-bad)' : 'var(--cds-chart-reference)').style('fill-opacity', 0.35);
+    for (const [k, c] of [['forma', '#2f6fde'], ['fatiga', '#e0457b']]) {
+      svg.append('path').attr('d', d3.line().x((r) => x(r.d)).y((r) => yS(r[k]))(rows)).style('fill', 'none').style('stroke', c).style('stroke-width', k === 'forma' ? 2.5 : 1.5);
+    }
+    svg.append('g').selectAll('text').data(x.ticks(W < 520 ? 3 : 6)).join('text').attr('x', (d) => x(d)).attr('y', H - 6).attr('text-anchor', 'middle').text((d) => P.MES[d.getUTCMonth()]);
+    el.replaceChildren(svg.node());
+    const t = tip(el), bis = d3.bisector((r) => r.d).center;
+    svg.on('pointermove', (ev) => {
+      const [px] = d3.pointer(ev); const r = rows[bis(rows, x.invert(px))];
+      if (!r) return;
+      t.hidden = false;
+      t.textContent = `${P.fFecha(r.d)}: forma ${r.forma} · fatiga ${r.fatiga} · frescura ${r.frescura} · carga del día ${Math.round(r.carga)}`;
+      t.style.left = Math.min(Math.max(0, px - 120), Math.max(0, W - 330)) + 'px'; t.style.top = '0px';
+    }).on('pointerleave', () => { t.hidden = true; });
+  });
+
+  dash.draw('curva_tiles', (el) => {
+    const C = dash.data('curva');
+    el.replaceChildren();
+    if (C.status !== 'ok' || !C.data) return;
+    for (const d of [5, 60, 300, 1200, 3600]) {
+      const r = C.data.find((x) => x.d === d) || {};
+      const c = document.createElement('div');
+      const k = document.createElement('p'); k.className = 'pe-k'; k.textContent = fDur(d);
+      const v = document.createElement('p'); v.className = 'pe-v'; v.style.fontSize = '26px';
+      v.textContent = r.temporada ? P.fInt(r.temporada) : '—';
+      if (r.temporada) { const sm = document.createElement('small'); sm.textContent = 'W'; v.append(sm); }
+      const s = document.createElement('p'); s.className = 'pe-s';
+      s.textContent = r.temporada ? `${r.wkg ? P.f2(r.wkg) + ' W/kg · ' : ''}${P.fFecha(P.parse(r.t_fecha))}` : 'Sin datos';
+      c.append(k, v, s); el.append(c);
+    }
+  });
+
+  dash.draw('curva', (el) => {
+    const C = dash.data('curva');
+    if (C.status !== 'ok' || !C.data || !C.data.some((r) => r.temporada || r.reciente)) return nada(el, 'Aún no hay datos de potencia de esta temporada.');
+    const rows = C.data, W = el.clientWidth, H = 230, mg = {t: 14, r: 12, b: 24, l: 40};
+    const x = d3.scalePoint(rows.map((r) => r.d), [mg.l, W - mg.r]);
+    const yS = d3.scaleLinear([0, d3.max(rows, (r) => Math.max(r.temporada || 0, r.reciente || 0)) || 1], [H - mg.b, mg.t]).nice();
+    const svg = d3.create('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('height', H).attr('role', 'img').attr('aria-label', 'Curva de potencia de la temporada y de las últimas 6 semanas');
+    svg.append('g').selectAll('line').data(yS.ticks(4)).join('line').attr('x1', mg.l).attr('x2', W - mg.r).attr('y1', yS).attr('y2', yS).style('stroke', 'var(--cds-chart-grid)');
+    svg.append('g').selectAll('text').data(yS.ticks(4)).join('text').attr('x', mg.l - 6).attr('y', (d) => yS(d) + 4).attr('text-anchor', 'end').text((d) => d);
+    for (const [k, c] of [['reciente', '#2f6fde'], ['temporada', dash.colors[0]]]) {
+      const pts = rows.filter((r) => r[k]);
+      svg.append('path').attr('d', d3.line().x((r) => x(r.d)).y((r) => yS(r[k]))(pts)).style('fill', 'none').style('stroke', c).style('stroke-width', k === 'temporada' ? 2.5 : 1.75);
+      svg.append('g').selectAll('circle').data(pts).join('circle').attr('cx', (r) => x(r.d)).attr('cy', (r) => yS(r[k])).attr('r', 3).style('fill', c);
+    }
+    const step = W < 520 ? 3 : 1;
+    svg.append('g').selectAll('text').data(rows.filter((r, i) => i % step === 0)).join('text').attr('x', (r) => x(r.d)).attr('y', H - 6).attr('text-anchor', 'middle').text((r) => fDur(r.d).replace(' ', ''));
+    el.replaceChildren(svg.node());
+    const t = tip(el);
+    svg.on('pointermove', (ev) => {
+      const [px] = d3.pointer(ev); const i = Math.max(0, Math.min(rows.length - 1, Math.round((px - mg.l) / x.step()))); const r = rows[i];
+      t.hidden = false;
+      t.textContent = `${fDur(r.d)}: temporada ${r.temporada ? r.temporada + ' W' : '—'} · 6 semanas ${r.reciente ? r.reciente + ' W' : '—'}`;
+      t.style.left = Math.min(Math.max(0, px - 110), Math.max(0, W - 300)) + 'px'; t.style.top = '0px';
+    }).on('pointerleave', () => { t.hidden = true; });
+  });
+
+  dash.draw('curva_nota', (el) => {
+    const C = dash.data('curva');
+    const r = C.status === 'ok' && C.data && C.data[0];
+    el.textContent = r ? `Calculada con ${r.n_temporada} salidas con potencia de la temporada (${r.n_reciente} en las últimas 6 semanas).` : '';
+  });
+
+  dash.draw('zonas', (el) => {
+    const Z = dash.data('zonas_sem'), k = P.metrics.zonas;
+    if (Z.status !== 'ok' || !Z.data) return nada(el, '—');
+    const rows = Z.data, nz = ZC[k].length;
+    if (!rows.some((r) => r[k].some((v) => v > 0))) return nada(el, k === 'zw' ? 'Aún no hay datos de potencia de estas semanas.' : 'Aún no hay datos de pulso de estas semanas.');
+    const W = el.clientWidth, H = 230, mg = {t: 10, r: 8, b: 24, l: 34};
+    const x = d3.scaleBand(rows.map((r) => r.semana), [mg.l, W - mg.r]).padding(0.2);
+    const stack = d3.stack().keys(d3.range(nz)).value((r, i) => r[k][i] || 0)(rows);
+    const yS = d3.scaleLinear([0, d3.max(rows, (r) => d3.sum(r[k])) || 1], [H - mg.b, mg.t]).nice();
+    const svg = d3.create('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('height', H).attr('role', 'img').attr('aria-label', 'Horas por semana en cada zona');
+    svg.append('g').selectAll('line').data(yS.ticks(4)).join('line').attr('x1', mg.l).attr('x2', W - mg.r).attr('y1', yS).attr('y2', yS).style('stroke', 'var(--cds-chart-grid)');
+    svg.append('g').selectAll('text').data(yS.ticks(4)).join('text').attr('x', mg.l - 6).attr('y', (d) => yS(d) + 4).attr('text-anchor', 'end').text((d) => d + ' h');
+    svg.append('g').selectAll('g').data(stack).join('g').style('fill', (s) => ZC[k][s.key]).selectAll('rect').data((s) => s).join('rect')
+      .attr('x', (d) => x(d.data.semana)).attr('width', x.bandwidth()).attr('y', (d) => yS(d[1])).attr('height', (d) => Math.max(0, yS(d[0]) - yS(d[1])));
+    svg.append('g').selectAll('text').data(rows.filter((r, i) => i % (W < 520 ? 3 : 2) === 0)).join('text').attr('x', (r) => x(r.semana) + x.bandwidth() / 2).attr('y', H - 6).attr('text-anchor', 'middle').text((r) => P.fFecha(P.parse(r.semana)));
+    el.replaceChildren(svg.node());
+    const t = tip(el);
+    svg.on('pointermove', (ev) => {
+      const [px] = d3.pointer(ev); const r = rows[Math.floor((px - mg.l) / x.step())];
+      if (!r) { t.hidden = true; return; }
+      t.hidden = false;
+      t.textContent = `Semana del ${P.fFecha(P.parse(r.semana))}: ` + r[k].map((v, i) => v > 0.05 ? `Z${i + 1} ${P.f1(v)} h` : null).filter(Boolean).join(' · ');
+      t.style.left = Math.min(Math.max(0, px - 120), Math.max(0, W - 330)) + 'px'; t.style.top = '0px';
+    }).on('pointerleave', () => { t.hidden = true; });
+  });
+
+  dash.draw('zonas_leyenda', (el) => {
+    const k = P.metrics.zonas;
+    el.replaceChildren(...ZN[k].map((n, i) => { const e = document.createElement('span'); e.style.setProperty('--sw', ZC[k][i]); e.textContent = n; return e; }));
+  });
+
+  dash.draw('zonas_nota', (el) => {
+    const Z = dash.data('zonas_sem'), k = P.metrics.zonas;
+    if (Z.status !== 'ok' || !Z.data) { el.textContent = ''; return; }
+    const tot = Array.from({length: ZC[k].length}, (_, i) => d3.sum(Z.data, (r) => r[k][i] || 0)), all = d3.sum(tot);
+    if (!all) { el.textContent = ''; return; }
+    const baja = (tot[0] + tot[1]) / all, alta = d3.sum(tot.slice(3)) / all;
+    el.textContent = `En estas 12 semanas: ${P.fInt(baja * 100)} % del tiempo en Z1–Z2 y ${P.fInt(alta * 100)} % en Z4 o más (${P.fInt(all)} h con ${k === 'zw' ? 'potencia' : 'pulso'}).`;
+  });
+
+  dash.draw('logros', (tb) => {
+    const L = dash.data('logros');
+    tb.replaceChildren();
+    if (L.status !== 'ok' || !L.data?.length) {
+      const tr = document.createElement('tr'), td = document.createElement('td'); td.colSpan = 6; td.className = 'pe-s';
+      td.textContent = 'Aún no hay logros descargados: se van añadiendo en cada actualización.'; tr.append(td); tb.append(tr); return;
+    }
+    L.data.slice(0, 40).forEach((r, i) => {
+      const tr = document.createElement('tr');
+      if (i >= 12) tr.className = 'pe-extra';
+      const badge = document.createElement('span'); badge.className = 'pe-badge' + (r.kom_rank ? ' kom' : '');
+      badge.textContent = r.kom_rank === 1 ? 'KOM' : r.kom_rank ? `Top ${r.kom_rank}` : 'Mejor marca';
+      const cells = [[P.fDia(P.parse(r.fecha)), ''], [r.segmento, 'nm'], [P.f1(r.distancia_m / 1000) + ' km', 'n hm'], [r.pendiente == null ? '' : P.f1(r.pendiente) + ' %', 'n hm'], [fT(r.tiempo_s), 'n']];
+      for (const [tx, c] of cells) { const td = document.createElement('td'); if (c) td.className = c; td.textContent = tx; tr.append(td); }
+      const td = document.createElement('td'); td.append(badge); tr.append(td);
+      tr.title = r.actividad_nombre;
+      tr.hidden = i >= 12 && !P.logrosTodos;
+      tb.append(tr);
+    });
+  });
 }
