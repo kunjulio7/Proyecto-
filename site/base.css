@@ -1,0 +1,14 @@
+:root{color-scheme:light dark;--color-fg:light-dark(#16181a,#eceef0);--color-fg-muted:light-dark(#5f6368,#a2a8ae);--color-bg:light-dark(#f6f7f8,#121416);--color-panel:light-dark(#fff,#1c1f22);--color-border-line:light-dark(#e3e4e6,#2e3236);--color-ok:light-dark(#1a7f45,#4cc38a);--color-warn:light-dark(#b26f00,#e0a93b);--color-bad:light-dark(#c0392b,#f07167);--font-anthropic-sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--font-anthropic-serif:Georgia,"Times New Roman",serif;--cds-font-size-caption:12px;--cds-font-size-heading:17px;--cds-font-weight-medium:600;--cds-gap-sm:8px;--cds-gap-md:12px;--cds-gap-xl:28px;--cds-pad-lg:16px;--cds-radius:10px;--cds-chart-grid:light-dark(#eceef0,#2a2e32);--cds-chart-reference:light-dark(#6b7075,#9aa0a6);--cds-text-secondary:light-dark(#6b7075,#9aa0a6);--cds-surface-popover:var(--color-panel);--cds-border:var(--color-border-line);--cds-shadow-popover:0 4px 14px rgba(0,0,0,.15)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--color-bg);color:var(--color-fg);font:14px var(--font-anthropic-sans);overflow-x:clip}
+a{color:inherit}
+#dash-root{max-width:1240px;margin:0 auto;padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 40px max(16px,env(safe-area-inset-left))}
+.dash-select{font:inherit;font-size:16px;padding:4px 8px;border-radius:6px;border:1px solid var(--color-border-line);background-color:var(--color-panel);color:var(--color-fg)}
+.pe-meta{margin-top:-16px}
+.pe-gate{max-width:440px;margin:12vh auto 0}
+.pe-gate-form{display:flex;flex-direction:column;gap:14px;margin-top:20px}
+.pe-gate-form label{display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--color-fg-muted)}
+.pe-gate-form input[type=password],.pe-gate-form input[type=text]{font:inherit;font-size:16px;padding:10px 12px;border:1px solid var(--color-border-line);border-radius:8px;background:var(--color-panel);color:var(--color-fg)}
+.pe-gate-form .pe-check{flex-direction:row;align-items:center;gap:8px}
+.pe-gate code{font-size:15px;background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:6px;padding:8px 10px;display:block;overflow-wrap:anywhere;margin:8px 0}
+.pe-gate ol{padding-left:20px;line-height:1.6;font-size:15px}

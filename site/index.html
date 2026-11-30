@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#fc5200">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Entreno">
+<title>Panel de entrenamiento</title>
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="panel.css">
+<script src="vendor/d3.min.js"></script>
+</head>
+<body>
+<main id="dash-root">
+
+<section id="acceso" class="pe-gate" hidden>
+  <h1 class="pe-title">Panel de entrenamiento</h1>
+  <p class="pe-lede">Tus datos de Strava están cifrados. Escribe la contraseña del panel para verlos.</p>
+  <form id="form-acceso" class="pe-gate-form">
+    <label>Contraseña<input id="clave" type="password" autocomplete="current-password" required></label>
+    <label class="pe-check"><input id="recordar" type="checkbox" checked> Recordar en este dispositivo</label>
+    <button class="pe-btn" type="submit">Entrar</button>
+  </form>
+  <p class="pe-msg pe-bad" id="clave-mal" hidden>Contraseña incorrecta.</p>
+</section>
+
+<section id="sin-datos" class="pe-gate" hidden>
+  <h1 class="pe-title">Panel de entrenamiento</h1>
+  <p class="pe-lede">Todavía no hay datos. Conecta tu cuenta de Strava en <a href="conectar.html">la página de conexión</a> y lanza la actualización.</p>
+</section>
+
+<section id="cargando" class="pe-gate"><p class="pe-lede">Cargando…</p></section>
+
+<div id="panel" hidden>
+<div class="pe">
+  <header class="pe-head" id="cabecera">
+    <div>
+      <h1 class="pe-title">Panel de entrenamiento</h1>
+      <p class="pe-lede" id="resumen-frase">Llevas <b data-draw="t_km">—</b> km y <b data-draw="t_des">—</b> m de desnivel en <span data-draw="t_anio">—</span>: el <b data-draw="t_pct">—</b> % de tu objetivo de distancia. A este ritmo cerrarás el año con <b data-draw="t_proy">—</b> km.</p>
+    </div>
+    <label class="pe-ctl">Temporada
+      <select class="dash-select" id="anio" aria-label="Temporada">
+        </select>
+    </label>
+  </header>
+  <p class="pe-s pe-meta">Datos de Strava actualizados el <span id="actualizado">—</span> · <a href="#" id="salir">Cerrar sesión</a></p>
+
+  <section class="pe-tiles" id="objetivos-kpi">
+    <div class="pe-card" data-draw="kpi" data-metric="km" data-unit="km" data-name="Distancia"></div>
+    <div class="pe-card" data-draw="kpi" data-metric="desnivel_m" data-unit="m" data-name="Desnivel positivo"></div>
+    <div class="pe-card" data-draw="kpi" data-metric="horas" data-unit="h" data-name="Tiempo en movimiento"></div>
+    <div class="pe-card" data-draw="kpi" data-metric="actividades" data-unit="" data-name="Actividades"></div>
+  </section>
+
+  <section class="pe-row">
+    <div class="pe-card" id="acumulado">
+      <div class="pe-cardhead">
+        <div>
+          <h2 class="pe-h2">Acumulado del año frente al objetivo</h2>
+          <p class="pe-sub">Línea discontinua: ritmo constante hasta la meta el 31 de diciembre. Punteada: proyección al ritmo actual.</p>
+        </div>
+        <div class="pe-tabs" role="group" aria-label="Métrica">
+          <button type="button" data-m="km" aria-pressed="true">Km</button>
+          <button type="button" data-m="desnivel_m" aria-pressed="false">Desnivel</button>
+          <button type="button" data-m="horas" aria-pressed="false">Horas</button>
+        </div>
+      </div>
+      <div class="pe-fig" data-draw="acum"></div>
+    </div>
+    <div class="pe-card" id="racha-forma">
+      <h2 class="pe-h2">Constancia</h2>
+      <p class="pe-sub">Semanas seguidas con al menos una actividad.</p>
+      <p class="pe-v"><span data-draw="racha">—</span><small>semanas</small></p>
+      <p class="pe-s">Desde el <b data-draw="racha_ini">—</b> · <b data-draw="racha_n">—</b> actividades en la racha</p>
+      <hr style="border:0;border-top:1px solid var(--color-border-line);margin:16px 0">
+      <h3 class="pe-h2" style="font-size:15px">Últimas 4 semanas</h3>
+      <p class="pe-v"><span data-draw="km28">—</span><small>km</small></p>
+      <p class="pe-s" data-draw="km28cmp">—</p>
+      <hr style="border:0;border-top:1px solid var(--color-border-line);margin:16px 0">
+      <h3 class="pe-h2" style="font-size:15px">Potencia</h3>
+      <p class="pe-s">FTP <b data-draw="ftp">—</b> W · <b data-draw="wkg">—</b> W/kg</p>
+    </div>
+  </section>
+
+  <section class="pe-card" id="semanal">
+    <h2 class="pe-h2">Horas por semana y disciplina</h2>
+    <p class="pe-sub">Tiempo en movimiento de cada semana (lunes a domingo).</p>
+    <div class="pe-fig sm" data-draw="semanas"></div>
+    <div class="pe-legend" data-draw="leyenda"></div>
+  </section>
+
+  <section class="pe-row">
+    <div class="pe-card" id="disciplinas">
+      <h2 class="pe-h2">Reparto por disciplina</h2>
+      <p class="pe-sub">Totales de la temporada.</p>
+      <div class="pe-scroll">
+        <table class="pe-t">
+          <thead><tr><th>Disciplina</th><th class="n">Act.</th><th class="n">Km</th><th class="n">Desnivel m</th><th class="n">Horas</th></tr></thead>
+          <tbody data-draw="por_deporte"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="pe-card" id="mejores">
+      <h2 class="pe-h2">Mejores salidas de la temporada</h2>
+      <p class="pe-sub">Tus salidas en bici más destacadas del año.</p>
+      <div class="pe-pw" data-draw="mejores"></div>
+    </div>
+  </section>
+
+  <section class="pe-card" id="calendario">
+    <h2 class="pe-h2">Calendario de la temporada</h2>
+    <p class="pe-sub">Cada casilla es un día; más intensa cuantas más horas entrenaste.</p>
+    <div class="pe-fig sm" data-draw="cal" style="min-height:150px"></div>
+  </section>
+
+  <section class="pe-row">
+    <div class="pe-card" id="recientes">
+      <h2 class="pe-h2">Últimas actividades</h2>
+      <div class="pe-scroll">
+        <table class="pe-t">
+          <thead><tr><th>Fecha</th><th>Actividad</th><th class="hm">Tipo</th><th class="n">Km</th><th class="n">Desn. m</th><th class="n hm">Horas</th><th class="n hm">Esfuerzo</th></tr></thead>
+          <tbody data-draw="recientes"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="pe-card" id="material">
+      <h2 class="pe-h2">Material en uso</h2>
+      <p class="pe-sub">Kilómetros acumulados por bici y calzado activos.</p>
+      <div class="pe-list" data-draw="material"></div>
+    </div>
+  </section>
+
+  <section class="pe-card" id="editar-objetivos">
+    <h2 class="pe-h2">Tus objetivos para la temporada</h2>
+    <p class="pe-sub">Strava no guarda objetivos anuales, así que se fijan aquí. Se guardan en este navegador.</p>
+    <form class="pe-form" id="form-objetivos">
+      <label>Distancia (km)<input id="g-km" name="km" type="number" min="1" step="1" inputmode="numeric"></label>
+      <label>Desnivel (m)<input id="g-desnivel" name="desnivel_m" type="number" min="1" step="1" inputmode="numeric"></label>
+      <label>Horas<input id="g-horas" name="horas" type="number" min="1" step="1" inputmode="numeric"></label>
+      <label>Actividades<input id="g-act" name="actividades" type="number" min="1" step="1" inputmode="numeric"></label>
+      <button class="pe-btn" type="submit">Guardar objetivos</button>
+    </form>
+    <p class="pe-msg pe-ok" id="g-ok" hidden>Objetivos guardados.</p>
+    <p class="pe-msg pe-bad" id="g-err" hidden>No se han podido guardar.</p>
+  </section>
+</div>
+</div>
+</main>
+<script src="app.js"></script>
+<script src="panel-setup.js"></script>
+<script src="panel-draw.js"></script>
+<script>dashBoot();</script>
+</body>
+</html>
