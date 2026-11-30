@@ -66,6 +66,7 @@
       <a href="#sec-potencia">Potencia</a>
       <a href="#sec-historial">Historial</a>
       <a href="#sec-salidas">Salidas</a>
+      <a href="#sec-carreras">Carreras</a>
       <a href="#sec-actividades">Actividades</a>
       <a href="#sec-ajustes">Objetivos</a>
     </nav>
@@ -240,7 +241,32 @@
       <div class="pe-best" data-draw="mejores"></div>
     </section>
 
-    <h2 class="pe-sec" id="sec-actividades"><span>05</span>Actividades y logros</h2>
+    <h2 class="pe-sec" id="sec-carreras"><span>05</span>Carreras</h2>
+
+    <section class="pe-card" id="carreras-resumen">
+      <h2 class="pe-h2">Temporada de carreras</h2>
+      <p class="pe-sub">Puestos leídos de tus notas en Strava (p. ej. «Pos 14 · 3er M30»).</p>
+      <div class="pe-best" data-draw="carreras_tiles"></div>
+    </section>
+
+    <section class="pe-card" id="carreras-evol">
+      <h2 class="pe-h2">Evolución de tus puestos</h2>
+      <p class="pe-sub">Cada punto es una carrera; cuanto más arriba, mejor puesto. <span class="pe-ley pe-ley-g">General</span> <span class="pe-ley pe-ley-c">Categoría</span></p>
+      <div class="pe-fig" data-draw="carreras_graf"></div>
+    </section>
+
+    <section class="pe-card" id="carreras">
+      <h2 class="pe-h2">Carreras de la temporada</h2>
+      <div class="pe-scroll">
+        <table class="pe-t">
+          <thead><tr><th>Fecha</th><th>Carrera</th><th class="n hm">Km</th><th class="n hm">Desn. m</th><th class="n">Tiempo</th><th class="n">General</th><th>Cat.</th></tr></thead>
+          <tbody data-draw="carreras_tabla"></tbody>
+        </table>
+      </div>
+      <p class="pe-s pe-nota" data-draw="carreras_nota"></p>
+    </section>
+
+    <h2 class="pe-sec" id="sec-actividades"><span>06</span>Actividades y logros</h2>
 
     <section class="pe-card" id="recientes">
       <h2 class="pe-h2">Últimas actividades</h2>
@@ -265,7 +291,7 @@
       <details class="pe-more" id="logros-mas"><summary>Ver más logros</summary></details>
     </section>
 
-    <h2 class="pe-sec" id="sec-ajustes"><span>06</span>Material y objetivos</h2>
+    <h2 class="pe-sec" id="sec-ajustes"><span>07</span>Material y objetivos</h2>
 
     <section class="pe-card" id="material">
       <h2 class="pe-h2">Material en uso</h2>

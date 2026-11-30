@@ -228,6 +228,15 @@
     fn: (segmentos) => [...segmentos].sort((a, b) => b.fecha.localeCompare(a.fecha) || (a.kom_rank || 99) - (b.kom_rank || 99))
   });
 
+  // Carreras de la temporada elegida (las de todos los años están en 'carreras').
+  dash.calc('carreras_temp', {
+    inputs: ['carreras'],
+    fn: (carreras) => {
+      const y = String(year());
+      return carreras.filter((c) => c.fecha.startsWith(y)).sort((a, b) => b.fecha.localeCompare(a.fecha));
+    }
+  });
+
   dash.calc('wkg', {
     inputs: ['zonas', 'perfil'],
     fn: (zonas, perfil) => {

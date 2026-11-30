@@ -12,6 +12,7 @@ import {join, dirname} from 'node:path';
 import {cifrar, descifrar} from './cifrado.mjs';
 import {necesita, pedirToken, leerRefreshToken, guardarRefreshToken, api, uso, quedaTiempo, LimiteStrava} from './strava.mjs';
 import {curvaPotencia, tiempoEnZonas, zonasPotencia} from './analisis.mjs';
+import {notas, leerPuesto} from './carreras.mjs';
 
 const salida = process.argv[2] || 'dist';
 const CACHE_FILE = process.env.CACHE_FILE || '.cache/strava.enc.json';
@@ -34,11 +35,12 @@ const clave = necesita('PANEL_PASSWORD');
 const secreto = necesita('STRAVA_CLIENT_SECRET');
 
 // --- Caché ------------------------------------------------------------------
-let cache = {v: 2, actividades: {}, completa: null, detalles: {}, segmentos: {}, revisadas: {}};
+let cache = {v: 2, actividades: {}, completa: null, detalles: {}, segmentos: {}, revisadas: {}, carreras: {}};
 if (existsSync(CACHE_FILE)) {
   try {
     const c = descifrar(JSON.parse(readFileSync(CACHE_FILE, 'utf8')), secreto);
     if (c.v === 2) cache = c;
+    cache.carreras ||= {};
   } catch (e) { console.log(`Caché ilegible, se empieza de cero: ${e.message}`); }
 }
 const guardarCache = () => {
@@ -82,7 +84,10 @@ const fila = (a) => ({
   material: a.gear_id || null,
   kudos: a.kudos_count ?? 0,
   prs: a.pr_count ?? 0,
-  manual: !!a.manual
+  manual: !!a.manual,
+  // workout_type 11 = carrera en bici, 1 = carrera a pie
+  carrera: a.workout_type === 11 || a.workout_type === 1,
+  tiempo_s: a.elapsed_time || 0
 });
 
 const semana = 7 * 864e5;
@@ -107,7 +112,7 @@ for (const a of nuevas) { const f = fila(a); cache.actividades[f.id] = f; }
 console.log(`${completa ? 'Descarga completa' : 'Descarga incremental'}: ${nuevas.length} actividades leídas, ${Object.keys(cache.actividades).length} en total.`);
 
 // Quita de la caché el detalle de actividades borradas.
-for (const k of ['detalles', 'segmentos', 'revisadas']) {
+for (const k of ['detalles', 'segmentos', 'revisadas', 'carreras']) {
   for (const id of Object.keys(cache[k])) if (!cache.actividades[id]) delete cache[k][id];
 }
 
@@ -117,6 +122,13 @@ const ahora = Date.now() / 1000;
 const inicioTemporada = Date.UTC(new Date().getUTCFullYear(), 0, 1) / 1000;
 const ventanaStreams = Math.min(inicioTemporada, ahora - DIAS_EXTRA_STREAMS * 86400);
 const tareas = [];
+// Carreras primero: son pocas. Las de los últimos 30 días se releen cada 12 h por si
+// añades el puesto en la descripción días después.
+for (const a of actividades) {
+  if (!a.carrera) continue;
+  const c = cache.carreras[a.id];
+  if (!c || (a.ts >= ahora - 30 * 86400 && Date.now() - (c.leida || 0) > 12 * 3600e3)) tareas.push({tipo: 'carrera', a});
+}
 for (const a of actividades) {
   if (a.manual) continue;
   if (a.ts >= ventanaStreams && (a.np != null || a.fc != null) && !cache.detalles[a.id]) tareas.push({tipo: 'streams', a});
@@ -127,7 +139,10 @@ let hechas = 0;
 try {
   for (const t of tareas) {
     if (hechas >= MAX_DETALLES || !quedaTiempo(60000)) break;
-    if (t.tipo === 'streams') {
+    if (t.tipo === 'carrera') {
+      const d = await api(token, `/activities/${t.a.id}`);
+      cache.carreras[t.a.id] = {desc: notas(d.description || ''), leida: Date.now()};
+    } else if (t.tipo === 'streams') {
       let s = {};
       try {
         s = await api(token, `/activities/${t.a.id}/streams`, {keys: 'time,watts,heartrate', key_by_type: true});
@@ -183,6 +198,12 @@ const detalles = Object.entries(cache.detalles).filter(([id, d]) => porId[id] &&
 const segmentos = Object.entries(cache.segmentos).filter(([id]) => porId[id])
   .flatMap(([id, lista]) => lista.map((s) => ({...s, actividad: id, actividad_nombre: porId[id].nombre, fecha: porId[id].fecha})));
 
+const carreras = actividades.filter((a) => a.carrera).map((a) => {
+  const desc = cache.carreras[a.id]?.desc ?? null;
+  return {id: a.id, fecha: a.fecha, nombre: a.nombre, deporte: a.deporte, km: a.km, desnivel_m: a.desnivel_m, tiempo_s: a.tiempo_s,
+    ...leerPuesto(desc || '', a.nombre), notas: desc ? desc.split(/\r?\n/).filter(Boolean).slice(0, 3).join(' · ').slice(0, 160) : null, leida: desc != null};
+});
+
 const datos = {
   generado: new Date().toISOString(),
   pendientes: pendientesAntes - hechas,
@@ -193,9 +214,10 @@ const datos = {
     perfil: [{nombre: atleta.firstname || '', nombre_completo: (process.env.PANEL_NOMBRE || [atleta.firstname, atleta.lastname].filter(Boolean).join(' ')).trim(), peso_kg: atleta.weight ?? null}],
     material,
     detalles,
-    segmentos
+    segmentos,
+    carreras
   }
 };
 
 writeFileSync(join(salida, 'data.enc.json'), JSON.stringify(cifrar(datos, clave)) + '\n');
-console.log(`Datos cifrados en ${join(salida, 'data.enc.json')} · racha ${n} semanas · ${detalles.length} actividades con detalle · ${segmentos.length} logros en segmentos · ${uso.llamadas} peticiones a Strava.`);
+console.log(`Datos cifrados en ${join(salida, 'data.enc.json')} · racha ${n} semanas · ${detalles.length} actividades con detalle · ${segmentos.length} logros en segmentos · ${carreras.length} carreras (${carreras.filter((c) => c.general || c.categoria).length} con puesto) · ${uso.llamadas} peticiones a Strava.`);

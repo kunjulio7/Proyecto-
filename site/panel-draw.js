@@ -605,4 +605,91 @@
       tb.append(tr);
     });
   });
+
+  // ---------- Carreras ----------
+  const conPuesto = (c) => c.general != null || c.categoria != null;
+  const fCat = (c) => c.categoria != null ? `${c.categoria}º ${c.cat_nombre || ''}`.trim() : '';
+
+  dash.draw('carreras_tiles', (el) => {
+    const T = dash.data('carreras_temp'), A = dash.data('carreras');
+    el.replaceChildren();
+    if (T.status !== 'ok' || !T.data) { el.textContent = '—'; return; }
+    const y = P.year(), rs = T.data, ant = (A.data || []).filter((c) => c.fecha.startsWith(String(y - 1)));
+    if (!rs.length) return nada(el, `No hay carreras marcadas en ${y}.`);
+    const gen = rs.filter((c) => c.general != null), cat = rs.filter((c) => c.categoria != null);
+    const mejorG = gen.slice().sort((a, b) => a.general - b.general)[0];
+    const mejorC = cat.slice().sort((a, b) => a.categoria - b.categoria)[0];
+    const podios = cat.filter((c) => c.categoria <= 3).length, podiosAnt = ant.filter((c) => c.categoria != null && c.categoria <= 3).length;
+    const mediana = gen.length ? d3.median(gen, (c) => c.general) : null;
+    const medAnt = d3.median(ant.filter((c) => c.general != null), (c) => c.general);
+    const dnf = rs.filter((c) => c.dnf).length;
+    el.append(
+      stat('Carreras', P.fInt(rs.length), '', `${rs.filter(conPuesto).length} con puesto${dnf ? ` · ${dnf} sin terminar` : ''} · ${P.fInt(ant.length)} en ${y - 1}`),
+      mejorG ? stat('Mejor puesto en la general', `${mejorG.general}º`, '', `${mejorG.nombre} · ${P.fFecha(P.parse(mejorG.fecha))}`) : stat('Mejor puesto en la general', '—', '', 'Sin puestos anotados'),
+      mejorC ? stat('Mejor en categoría', `${mejorC.categoria}º`, mejorC.cat_nombre || '', `${mejorC.nombre} · ${P.fFecha(P.parse(mejorC.fecha))}`) : stat('Mejor en categoría', '—', '', 'Sin puestos de categoría'),
+      stat('Podios de categoría', P.fInt(podios), '', `${podiosAnt} en ${y - 1}`, podios > podiosAnt ? 'pe-ok' : ''),
+      stat('Puesto medio en la general', mediana != null ? `${P.fInt(mediana)}º` : '—', '', medAnt ? `${P.fInt(medAnt)}º en ${y - 1}` : 'mediana de la temporada', mediana != null && medAnt && mediana < medAnt ? 'pe-ok' : '')
+    );
+  });
+
+  dash.draw('carreras_graf', (el) => {
+    const A = dash.data('carreras');
+    if (A.status !== 'ok' || !A.data) return nada(el, '—');
+    const rs = A.data.filter(conPuesto).map((c) => ({...c, d: P.parse(c.fecha)})).sort((a, b) => a.d - b.d);
+    if (!rs.length) return nada(el, 'Aún no hay puestos anotados en tus carreras.');
+    const W = el.clientWidth, H = alto(el, 260), mg = {t: 14, r: 12, b: 24, l: 40};
+    const maxP = d3.max(rs, (c) => Math.max(c.general || 1, c.categoria || 1));
+    const x = d3.scaleUtc(d3.extent(rs, (c) => c.d), [mg.l + 8, W - mg.r - 8]);
+    const yS = d3.scaleLog([1, Math.max(10, maxP * 1.15)], [mg.t, H - mg.b]);
+    const ticks = [1, 3, 10, 30, 100, 300, 1000].filter((t) => t <= maxP * 1.15);
+    const svg = svgDe(W, H, 'Puestos en la general y en la categoría de cada carrera');
+    rejilla(svg, yS, ticks, mg.l, W - mg.r, (d) => d + 'º');
+    const anios = d3.utcYear.range(d3.utcYear.floor(rs[0].d), rs[rs.length - 1].d).concat(d3.utcYear.floor(rs[rs.length - 1].d)).filter((d, i, a) => i === 0 || +d !== +a[i - 1]);
+    ejeX(svg, anios.filter((d) => x(d) >= mg.l), (d) => Math.max(mg.l + 12, x(d)), H - 6, (d) => d.getUTCFullYear(), 'start');
+    const sel = String(P.year());
+    const enSel = (c) => c.fecha.startsWith(sel);
+    svg.append('g').selectAll('path').data(rs.filter((c) => c.categoria != null)).join('path')
+      .attr('d', d3.symbol(d3.symbolDiamond, 46)).attr('transform', (c) => `translate(${x(c.d)},${yS(c.categoria)})`)
+      .style('fill', 'var(--m-des)').style('fill-opacity', (c) => enSel(c) ? 1 : 0.35);
+    svg.append('g').selectAll('circle').data(rs.filter((c) => c.general != null)).join('circle')
+      .attr('cx', (c) => x(c.d)).attr('cy', (c) => yS(c.general)).attr('r', (c) => enSel(c) ? 5 : 3.5)
+      .style('fill', (c) => enSel(c) ? 'var(--accent)' : 'var(--ref)').style('fill-opacity', (c) => enSel(c) ? 1 : 0.6);
+    el.replaceChildren(svg.node());
+    const t = tipDe(el);
+    interactivo(svg, t, (px) => {
+      const c = rs.reduce((b, r) => Math.abs(x(r.d) - px) < Math.abs(x(b.d) - px) ? r : b, rs[0]);
+      if (Math.abs(x(c.d) - px) > 24) { t.hidden = true; return; }
+      const f = [];
+      if (c.general != null) f.push(['var(--accent)', 'General', `${c.general}º`]);
+      if (c.categoria != null) f.push(['var(--m-des)', `Categoría ${c.cat_nombre || ''}`.trim(), `${c.categoria}º`]);
+      f.push([null, `${P.fFecha(c.d)} ${c.d.getUTCFullYear()}`, `${P.f1(c.km)} km`]);
+      tipVer(t, el, x(c.d), mg.t, c.nombre, f);
+    });
+  });
+
+  dash.draw('carreras_tabla', (tb) => {
+    const T = dash.data('carreras_temp');
+    tb.replaceChildren();
+    if (T.status !== 'ok' || !T.data) return;
+    if (!T.data.length) return filaVacia(tb, 7, `No hay carreras marcadas en ${P.year()}. En Strava, marca la actividad como «Carrera».`);
+    for (const c of T.data) {
+      const tr = document.createElement('tr');
+      const cells = [[P.fDia(P.parse(c.fecha)), 'd'], [c.nombre, 'nm'], [P.f1(c.km), 'n hm'], [P.fInt(c.desnivel_m), 'n hm'], [c.tiempo_s ? fT(c.tiempo_s) : '', 'n']];
+      for (const [tx, cl] of cells) { const td = document.createElement('td'); if (cl) td.className = cl; td.textContent = tx; tr.append(td); }
+      const g = document.createElement('td'); g.className = 'n';
+      if (c.general != null) { const s = document.createElement('span'); s.className = 'pe-pos'; s.textContent = `${c.general}º`; g.append(s); }
+      else g.textContent = c.dnf ? 'DNF' : '—';
+      const k = document.createElement('td');
+      if (c.categoria != null) { const b = document.createElement('span'); b.className = 'pe-badge' + (c.categoria <= 3 ? ' kom' : ''); b.textContent = fCat(c); k.append(b); }
+      tr.append(g, k);
+      if (c.notas) tr.title = c.notas;
+      tb.append(tr);
+    }
+  });
+
+  dash.draw('carreras_nota', (el) => {
+    const T = dash.data('carreras_temp');
+    const sin = T.status === 'ok' && T.data ? T.data.filter((c) => !conPuesto(c) && !c.dnf).length : 0;
+    el.textContent = sin ? `${sin} ${sin === 1 ? 'carrera no tiene' : 'carreras no tienen'} puesto: escríbelo en la descripción de la actividad en Strava (p. ej. «Pos 14 · 3er M30») y aparecerá en la siguiente actualización.` : '';
+  });
 }
