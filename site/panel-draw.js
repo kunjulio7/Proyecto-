@@ -692,6 +692,77 @@
     });
   });
 
+  // Sensaciones frente a la carga de las últimas 8 semanas.
+  const SENS_C = [['rpe', 'Esfuerzo (rpe)', 'var(--c-fatiga)'], ['piernas', 'Piernas', 'var(--c-forma)'], ['sueno', 'Sueño', 'var(--cat-4)']];
+  const fS = (x) => (x == null ? '—' : P.f1(x).replace(/,0$/, ''));
+  dash.draw('sens_tiles', (el) => {
+    const S = dash.data('sens').data;
+    el.replaceChildren();
+    if (!S || !S.n) { el.hidden = true; return; }
+    el.hidden = false;
+    for (const [k, nom, c] of SENS_C) {
+      const r = S.res[k], v = r.d7?.v, b = r.d28?.v;
+      const dif = v != null && b != null ? v - b : null;
+      const peor = dif == null ? false : k === 'rpe' ? dif >= 1 : dif <= -1;
+      const st = stat(nom, fS(v), v != null ? '/ 10' : '', v == null ? 'Sin anotar esta semana' : `media 7 días${b != null ? ` · 4 semanas: ${fS(b)}` : ''}`, peor ? 'pe-warn' : '');
+      st.style.boxShadow = `inset 3px 0 0 ${c}`;
+      el.append(st);
+    }
+  });
+
+  dash.draw('sens', (el) => {
+    const S = dash.data('sens').data;
+    if (!S || !S.n) return nada(el, 'Aún no hay sensaciones anotadas. Escribe en la descripción de la actividad en Strava algo como «rpe 7 · piernas 6 · sueño 8» (de 1 a 10) y aparecerán aquí en la siguiente actualización.');
+    const rows = S.dias.map((r) => ({...r, d: new Date(r.fecha + 'T00:00:00Z')}));
+    const W = el.clientWidth, H = alto(el, 220), mg = {t: 12, r: 30, b: 24, l: 34};
+    const x = d3.scaleBand(rows.map((r) => r.fecha), [mg.l, W - mg.r]).padding(0.25);
+    const yT = d3.scaleLinear([0, d3.max(rows, (r) => r.tss) || 100], [H - mg.b, mg.t]).nice();
+    const yS = d3.scaleLinear([0, 10], [H - mg.b, mg.t]);
+    const svg = svgDe(W, H, 'Sensaciones frente a la carga diaria de las últimas 8 semanas');
+    rejilla(svg, yT, yT.ticks(H < 180 ? 3 : 4), mg.l, W - mg.r, (d) => d);
+    svg.append('g').selectAll('text').data([0, 5, 10]).join('text').attr('x', W - mg.r + 6).attr('y', (d) => yS(d) + 4).text((d) => d);
+    svg.append('g').selectAll('rect').data(rows).join('rect').attr('x', (r) => x(r.fecha)).attr('width', x.bandwidth())
+      .attr('y', (r) => yT(r.tss)).attr('height', (r) => yT(0) - yT(r.tss)).style('fill', 'var(--ref)').style('fill-opacity', 0.45).attr('rx', 1);
+    const cx = (r) => x(r.fecha) + x.bandwidth() / 2;
+    for (const [k, , c] of SENS_C) {
+      const pts = rows.filter((r) => r[k] != null);
+      if (!pts.length) continue;
+      // La línea se corta si pasan más de 6 días sin anotar.
+      const tramos = [];
+      for (const r of pts) { const u = tramos[tramos.length - 1]; if (u && r.d - u[u.length - 1].d <= 6 * 864e5) u.push(r); else tramos.push([r]); }
+      for (const tr of tramos) if (tr.length > 1) svg.append('path').attr('d', d3.line().x(cx).y((r) => yS(r[k])).curve(d3.curveMonotoneX)(tr)).style('fill', 'none').style('stroke', c).style('stroke-width', 1.75).style('stroke-opacity', 0.85);
+      svg.append('g').selectAll('circle').data(pts).join('circle').attr('cx', cx).attr('cy', (r) => yS(r[k])).attr('r', 3.2).style('fill', c).style('stroke', 'var(--panel)').style('stroke-width', 1.5);
+    }
+    svg.append('line').attr('x1', mg.l).attr('x2', W - mg.r).attr('y1', yT(0) + 0.5).attr('y2', yT(0) + 0.5).attr('class', 'base');
+    const lunes = rows.filter((r) => r.d.getUTCDay() === 1).filter((r, i) => W >= 480 || i % 2 === 0);
+    ejeX(svg, lunes, (r) => x(r.fecha), H - 6, (r) => `${r.d.getUTCDate()} ${MES[r.d.getUTCMonth()]}`, 'start');
+    svg.append('line').attr('class', 'guide').attr('y1', mg.t).attr('y2', H - mg.b).attr('opacity', 0);
+    el.replaceChildren(svg.node());
+    const t = tipDe(el);
+    interactivo(svg, t, (px) => {
+      const i = Math.max(0, Math.min(rows.length - 1, Math.floor((px - mg.l) / x.step())));
+      const r = rows[i];
+      svg.select('.guide').attr('x1', cx(r)).attr('x2', cx(r)).attr('opacity', 1);
+      const f = [[null, 'Carga', `${r.tss} TSS`]];
+      for (const [k, nom, c] of SENS_C) f.push([c, nom, r[k] != null ? `${fS(r[k])} / 10` : '—']);
+      if (r.animo != null) f.push([null, 'Ánimo', `${fS(r.animo)} / 10`]);
+      if (r.sueno_h != null) f.push([null, 'Horas de sueño', `${fS(r.sueno_h)} h`]);
+      tipVer(t, el, cx(r), mg.t, P.fFecha(r.d), f);
+    });
+  });
+
+  dash.draw('sens_alertas', (el) => {
+    const S = dash.data('sens').data;
+    el.replaceChildren();
+    el.hidden = !S || !S.alertas.length;
+    if (!el.hidden) for (const [nivel, txt] of S.alertas) el.append(P.nodo('p', `pe-alerta pe-alerta-${nivel}`, txt));
+  });
+
+  dash.draw('sens_nota', (el) => {
+    const S = dash.data('sens').data;
+    el.textContent = S && S.n ? `${P.fInt(S.n)} actividades con sensaciones en las últimas 6 semanas. Escríbelas en la descripción en Strava («rpe 7 · piernas 6 · sueño 8», de 1 a 10; piernas y sueño: 10 = genial). Si marcas el esfuerzo percibido en la app de Strava, también cuenta como rpe.` : '';
+  });
+
   dash.draw('resistencia_nota', (el) => {
     const R = dash.data('resistencia').data || [];
     const ult = R.slice(-8).map((r) => r.dec);

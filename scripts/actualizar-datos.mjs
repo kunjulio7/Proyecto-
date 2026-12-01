@@ -20,6 +20,7 @@ import {cifrar, cifrarPanel, descifrar, aColumnas, deColumnas} from './cifrado.m
 import {necesita, pedirToken, leerRefreshToken, guardarRefreshToken, api, uso, quedaTiempo, LimiteStrava} from './strava.mjs';
 import {curvaPotencia, tiempoEnZonas, zonasPotencia, desacoplamiento} from './analisis.mjs';
 import {notas, leerPuesto} from './carreras.mjs';
+import {sensaciones} from './sensaciones.mjs';
 import {leerCalendario, leerFtp, leerSemana, leerAjustes} from './config.mjs';
 import {marcarDuplicadas} from './duplicadas.mjs';
 import {climaCarrera} from './clima.mjs';
@@ -28,6 +29,7 @@ const salida = process.argv[2] || 'dist';
 const CACHE_FILE = process.env.CACHE_FILE || '.cache/strava.enc.json';
 const REPO = process.env.GITHUB_REPOSITORY || 'local';
 const DIAS_SEGMENTOS = 60;      // logros de segmentos de los últimos 60 días
+const DIAS_NOTAS = 42;          // sensaciones de la descripción: últimas 6 semanas
 const MAX_DETALLES = Number(process.env.MAX_DETALLES || 400); // peticiones de detalle por ejecución
 const MAX_CLIMA = 150;          // consultas de clima por ejecución (Open-Meteo, no Strava)
 // Súbelos cuando cambien los campos guardados: fuerzan una descarga completa (ESQUEMA)
@@ -50,7 +52,7 @@ const clave = necesita('PANEL_PASSWORD');
 const secreto = necesita('STRAVA_CLIENT_SECRET');
 
 // --- Caché ------------------------------------------------------------------
-const vacia = () => ({v: 2, actividades: {}, completa: null, detalles: {}, segmentos: {}, revisadas: {}, carreras: {}, clima: {}});
+const vacia = () => ({v: 2, actividades: {}, completa: null, detalles: {}, segmentos: {}, revisadas: {}, carreras: {}, clima: {}, notas: {}});
 let cache = vacia();
 if (existsSync(CACHE_FILE)) {
   try {
@@ -67,6 +69,7 @@ if (existsSync(CACHE_FILE)) {
       for (const d of pub.detalles || []) cache.detalles[d.id] = {curva: d.curva, zfc: d.zfc, zw: d.zw, dec: d.dec ?? null, v: d.v || 1};
       for (const s of pub.segmentos || []) { const {actividad, actividad_nombre, fecha, ...resto} = s; (cache.segmentos[actividad] ||= []).push(resto); cache.revisadas[actividad] = true; }
       for (const a of acts) if (a.prs > 0 && !cache.revisadas[a.id]) cache.revisadas[a.id] = true;
+      for (const s of pub.sensaciones || []) { const {id, fecha, ...valores} = s; cache.notas[id] = {s: valores, leida: Date.parse(pub.generado || 0) || 0}; }
       for (const c of pub.carreras || []) {
         if (c.desc != null) cache.carreras[c.id] = {desc: c.desc, leida: Date.parse(pub.generado || 0) || 0};
         if (c.clima !== undefined) cache.clima[c.id] = c.clima;
@@ -149,7 +152,7 @@ for (const a of nuevas) { const f = fila(a); cache.actividades[f.id] = f; }
 console.log(`${completa ? 'Descarga completa' : 'Descarga incremental'}: ${nuevas.length} actividades leídas.`);
 
 // Quita de la caché el detalle de actividades borradas.
-for (const k of ['detalles', 'segmentos', 'revisadas', 'carreras', 'clima']) {
+for (const k of ['detalles', 'segmentos', 'revisadas', 'carreras', 'clima', 'notas']) {
   for (const id of Object.keys(cache[k])) if (!cache.actividades[id]) delete cache[k][id];
 }
 
@@ -170,12 +173,22 @@ for (const a of actividades) {
   if (!c || releerTodas || (a.ts >= ahora - 30 * 86400 && Date.now() - (c.leida || 0) > 12 * 3600e3) ||
       (completa && sinPuesto(c) && Date.now() - (c.leida || 0) > 3 * 864e5)) tareas.push({tipo: 'carrera', a});
 }
+// Sensaciones: la descripción de cada actividad de las últimas 6 semanas se lee una vez, y
+// las de los últimos 4 días se releen cada 8 h, por si las escribes al rato de subirla.
+for (const a of actividades) {
+  if (a.dup || a.ts < ahora - DIAS_NOTAS * 86400) continue;
+  if (a.carrera && tareas.some((t) => t.a === a)) continue;   // ya se lee como carrera
+  const n = cache.notas[a.id];
+  if (!n || (a.ts >= ahora - 4 * 86400 && Date.now() - (n.leida || 0) > 8 * 3600e3)) tareas.push({tipo: 'notas', a});
+}
 for (const a of actividades) {
   if (a.manual || a.dup) continue;
   if (a.ts >= ventanaStreams && (a.np != null || a.fc != null) && cache.detalles[a.id]?.v !== DETALLE) tareas.push({tipo: 'streams', a});
   if (a.ts >= ahora - DIAS_SEGMENTOS * 86400 && a.prs > 0 && !cache.revisadas[a.id]) tareas.push({tipo: 'segmentos', a});
 }
 const pendientesAntes = tareas.length;
+// Solo se guardan los valores leídos (rpe, piernas, sueño, ánimo), no el texto.
+const leerNotas = (a, d) => { cache.notas[a.id] = {s: sensaciones(d.description || '', d.perceived_exertion), leida: Date.now()}; };
 let hechas = 0, errores = 0;
 try {
   for (const t of tareas) {
@@ -183,6 +196,9 @@ try {
     if (t.tipo === 'carrera') {
       const d = await api(token, `/activities/${t.a.id}`);
       cache.carreras[t.a.id] = {desc: notas(d.description || ''), leida: Date.now()};
+      leerNotas(t.a, d);
+    } else if (t.tipo === 'notas') {
+      leerNotas(t.a, await api(token, `/activities/${t.a.id}`));
     } else if (t.tipo === 'streams') {
       let s = {};
       try {
@@ -210,6 +226,7 @@ try {
       cache.revisadas[t.a.id] = true;
       // Si es carrera, aprovecha la misma petición para leer su descripción.
       if (t.a.carrera) cache.carreras[t.a.id] = {desc: notas(d.description || ''), leida: Date.now()};
+      leerNotas(t.a, d);
     }
     hechas++;
     if (hechas % 25 === 0) { guardarCache(); console.log(`… ${hechas} detalles procesados (uso de Strava: ${uso.u15}/${uso.l15} en 15 min, ${uso.ud}/${uso.ld} hoy)`); }
@@ -265,6 +282,9 @@ const carreras = actividades.filter((a) => a.carrera && !a.dup).map((a) => {
     ...leerPuesto(desc || '', a.nombre), desc, leida: desc != null, clima: cl && cl.temp != null ? cl : null};
 });
 
+const sens = Object.entries(cache.notas).filter(([id, n]) => n.s && porId[id] && !porId[id].dup)
+  .map(([id, n]) => ({id, fecha: porId[id].fecha, ...n.s})).sort((a, b) => a.fecha.localeCompare(b.fecha));
+
 const calendario = leerCalendario(process.env.PANEL_CARRERAS || '');
 const ftpHist = leerFtp(process.env.PANEL_FTP || '', ftp);
 const horasSemana = leerSemana(process.env.PANEL_SEMANA || '');
@@ -284,6 +304,7 @@ const datos = {
     detalles,
     segmentos,
     carreras,
+    sensaciones: sens,
     calendario,
     semana: [{horas: horasSemana}],
     ajustes: ajustesPlan

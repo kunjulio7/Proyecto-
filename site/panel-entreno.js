@@ -166,6 +166,42 @@
     }
   });
 
+  // ---------- Sensaciones (rpe, piernas, sueño, ánimo de la descripción de Strava) -------
+  // Día a día de las últimas 8 semanas con la carga, medias de 7 y 28 días y avisos.
+  const SENS = ['rpe', 'piernas', 'sueno', 'animo'];
+  dash.calc('sens', {
+    inputs: ['sensaciones', 'todas', 'tss', 'carga_total'],
+    fn: (S, todas, T, C) => {
+      const lista = (Array.isArray(S) ? S : []).filter((s) => s && s.fecha);
+      const hoy = dash.hoyLocal(), desde = addDias(hoy, -55);
+      const porId = new Map(todas.map((a) => [a.id, a]));
+      const carga = new Map(C.map((r) => [r.fecha, r]));
+      const dias = [];
+      for (let d = desde; d <= hoy; d = addDias(d, 1)) dias.push({fecha: d, tss: Math.round(carga.get(d)?.carga || 0), frescura: carga.has(d) ? Math.round(carga.get(d).frescura) : null});
+      const porDia = new Map(dias.map((d) => [d.fecha, d]));
+      const acts = [];
+      for (const s of lista) {
+        const f = s.fecha.slice(0, 10), a = porId.get(s.id), t = T.porId.get(s.id);
+        acts.push({...s, dia: f, nombre: a?.nombre || '', horas: a?.horas ?? null, tss: t?.tss ?? null, if: t?.if ?? null});
+        const d = porDia.get(f);
+        if (!d) continue;
+        for (const k of SENS) if (s[k] != null) { (d['_' + k] ||= []).push(s[k]); }
+        if (s.sueno_h != null) d.sueno_h = s.sueno_h;
+      }
+      for (const d of dias) for (const k of SENS) if (d['_' + k]) { d[k] = Math.round(media(d['_' + k]) * 10) / 10; delete d['_' + k]; }
+      const med = (n, k) => { const xs = acts.filter((a) => a.dia > addDias(hoy, -n) && a[k] != null).map((a) => a[k]); return xs.length ? {v: Math.round(media(xs) * 10) / 10, n: xs.length} : null; };
+      const res = {};
+      for (const k of SENS) res[k] = {d7: med(7, k), d28: med(28, k)};
+      const alertas = [];
+      const piernas = acts.filter((a) => a.piernas != null && a.dia > addDias(hoy, -7)).slice(-3).map((a) => a.piernas);
+      if (piernas.length >= 2 && media(piernas) <= 4) alertas.push(['warn', `Piernas flojas en tus últimas sesiones (${String(Math.round(media(piernas) * 10) / 10).replace('.', ',')}/10): cambia la próxima sesión de calidad por un rodaje suave.`]);
+      if (res.sueno.d7 && res.sueno.d7.n >= 2 && res.sueno.d7.v <= 5) alertas.push(['warn', `Duermes mal esta semana (${String(res.sueno.d7.v).replace('.', ',')}/10): baja la intensidad hasta recuperar el sueño.`]);
+      const durasSuaves = acts.filter((a) => a.dia > addDias(hoy, -7) && a.rpe >= 7 && a.if != null && a.if < 0.75);
+      if (durasSuaves.length >= 2) alertas.push(['warn', `${durasSuaves.length} sesiones suaves se te han hecho duras (rpe 7 o más): señal de fatiga acumulada.`]);
+      return {dias, acts, res, alertas, n: lista.length, ultima: acts[acts.length - 1] || null};
+    }
+  });
+
   // ---------- Carreras: etapas y ediciones -------------------------------------------
   // (mismas reglas que scripts/carreras.mjs)
   const nombreBase = (nombre = '') => String(nombre).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')

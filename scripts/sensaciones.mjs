@@ -1,0 +1,48 @@
+// Lee tus sensaciones de la descripción de cada actividad de Strava, p. ej.
+// "rpe 7 · piernas 3 · sueño 6", "RPE: 8/10, piernas 6/10", "Piernas 2/5 | dormí 6h".
+// Todo va de 1 a 10 (una nota sobre 5 se pasa a 10):
+//   rpe      lo dura que se te hizo la sesión (10 = al límite)
+//   piernas  cómo tenías las piernas (10 = frescas, 1 = muertas)
+//   sueño    cómo dormiste la noche anterior (10 = genial); con "h" son horas dormidas
+//   ánimo    ganas / cabeza (10 = a tope)
+import {notas} from './carreras.mjs';
+
+const CLAVES = [
+  ['rpe', String.raw`rpe|esfuerzo(?:\s+percibido)?|dureza`],
+  ['piernas', String.raw`piernas?|patas|legs`],
+  ['sueno', String.raw`sue[ñn]o|dorm[ií](?:do)?|sleep`],
+  ['animo', String.raw`[áa]nimo|moral|motivaci[oó]n|ganas`]
+];
+const VALOR = String.raw`\s*[:=\-]?\s*(\d{1,2}(?:[.,]\d)?)(?:\s*\/\s*(5|10)\b)?(\s*(?:h\b|horas?\b|hrs?\b|min\b|minutos\b|km\b|w\b|%|'))?`;
+const RES = CLAVES.map(([k, re]) => [k, new RegExp(String.raw`(?<![\p{L}\d])(?:${re})(?![\p{L}])${VALOR}`, 'giu')]);
+
+const r1 = (x) => Math.round(x * 10) / 10;
+
+export function leerSensaciones(texto = '') {
+  const t = notas(texto);
+  if (!t) return null;
+  const out = {};
+  for (const [k, re] of RES) {
+    re.lastIndex = 0;
+    for (let m; (m = re.exec(t));) {
+      const v = Number(m[1].replace(',', '.'));
+      const unidad = (m[3] || '').trim().toLowerCase();
+      if (unidad) {
+        if (k === 'sueno' && /^h/.test(unidad) && v >= 2 && v <= 14 && out.sueno_h == null) out.sueno_h = r1(v);
+        continue;
+      }
+      const n = m[2] === '5' ? v * 2 : v;
+      if (n >= 0 && n <= 10 && out[k] == null) { out[k] = r1(n); break; }
+    }
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+// Combina lo escrito en la descripción con el esfuerzo percibido que se marca en la app
+// de Strava (1–10); lo escrito manda.
+export function sensaciones(desc, rpeStrava) {
+  const s = leerSensaciones(desc || '') || {};
+  const p = Number(rpeStrava);
+  if (s.rpe == null && p >= 1 && p <= 10) s.rpe = p;
+  return Object.keys(s).length ? s : null;
+}

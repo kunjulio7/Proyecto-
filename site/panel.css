@@ -192,7 +192,7 @@
   #dash-root{padding-left:24px;padding-right:24px}
   .pe-nav{margin:0;padding:0 4px;justify-content:flex-start}
   .pe{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:row dense}
-  .pe>.pe-meta,.pe>.pe-sec,.pe>.pe-foot,#resumen,#objetivos-kpi,#acumulado,#semanal,#calendario,#disciplinas,#mejores,#recientes,#logros,#carreras,#editar-objetivos,#objetivo,#plan,#hoy,#resistencia-card{grid-column:1/-1}
+  .pe>.pe-meta,.pe>.pe-sec,.pe>.pe-foot,#resumen,#objetivos-kpi,#acumulado,#semanal,#calendario,#disciplinas,#mejores,#recientes,#logros,#carreras,#editar-objetivos,#objetivo,#plan,#hoy,#resistencia-card,#sensaciones{grid-column:1/-1}
   .pe-hero{grid-template-columns:minmax(220px,300px) minmax(0,1fr);align-items:center;gap:24px;padding:20px 28px}
   .pe-hero .pe-lede{font-size:19px}
   .pe-tiles{gap:var(--gap)}
@@ -234,7 +234,7 @@
   .pe-meta{margin:2px 0 -10px}
   /* Primer pantallazo: medidor alto a la izquierda; objetivos, acumulado y forma a su lado. */
   #objetivo,#plan,#hoy{grid-column:span 12}
-  #resistencia-card{grid-column:span 12}
+  #resistencia-card,#sensaciones{grid-column:span 12}
   #resumen{grid-column:span 4}
   #objetivos-kpi{grid-column:span 8;grid-template-columns:repeat(4,minmax(0,1fr))}
   #acumulado{grid-column:span 6}
