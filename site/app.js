@@ -124,7 +124,7 @@
     const d = new Date(datos.generado);
     document.getElementById('actualizado').textContent = d.toLocaleString('es-ES', {day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit'}) +
       (datos.pendientes > 0 ? ` (aún descargando el detalle de ${datos.pendientes} actividades)` : '') +
-      (D.duplicadas.length ? ` · ${D.duplicadas.length} actividades duplicadas no se cuentan` : '');
+      (D.duplicadas.length ? ` · ${D.duplicadas.length === 1 ? '1 actividad duplicada no se cuenta' : `${D.duplicadas.length} actividades duplicadas no se cuentan`}` : '');
     show('panel');
     run();
     // Solo se redibuja si cambia el ancho (no al abrir un desplegable o cambiar el alto).
