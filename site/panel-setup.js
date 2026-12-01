@@ -219,6 +219,7 @@
     const enCurso = year() >= new Date().getFullYear();
     for (const e of document.querySelectorAll('.pe-curso')) e.hidden = !enCurso;
     for (const e of document.querySelectorAll('.pe-pasado')) e.hidden = enCurso;
+    requestAnimationFrame(() => window.dispatchEvent(new Event('scroll')));   // recoloca el chip activo del menú
     const p = dash.data('progreso').data?.find((r) => r.metrica === 'km');
     for (const e of document.querySelectorAll('.pe-proy')) e.hidden = !enCurso || !p || p.proyeccion == null;
   });
@@ -247,9 +248,12 @@
     const alScroll = () => {
       raf = 0;
       const top = (document.querySelector('.pe-top')?.offsetHeight || 0) + 90;
-      let act = targets[0];
-      for (const t of targets) if (t.getBoundingClientRect().top <= top) act = t;
-      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) act = targets[targets.length - 1];
+      // Las secciones ocultas (Hoy, Objetivo y Plan en temporadas pasadas) no cuentan.
+      const vis = targets.filter((t) => !t.hidden);
+      if (!vis.length) return;
+      let act = vis[0];
+      for (const t of vis) if (t.getBoundingClientRect().top <= top) act = t;
+      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) act = vis[vis.length - 1];
       marcar(links[targets.indexOf(act)]);
     };
     window.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(alScroll); }, {passive: true});
