@@ -22,21 +22,37 @@
   // Objetivos por defecto si no has guardado los tuyos en este navegador.
   const OBJETIVOS = {km: 14000, desnivel_m: 250000, horas: 700, actividades: 420};
 
+  // Fecha local de hace n días (AAAA-MM-DD).
+  const haceDias = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return dash.hoyLocal(d); };
+
   dash.calc('resumen', {
-    inputs: ['actividades'],
-    fn: (actividades) => {
+    inputs: ['actividades', 'todas'],
+    fn: (actividades, todas) => {
       const t = {actividades: 0, km: 0, desnivel_m: 0, horas: 0, kudos: 0, prs: 0, km_28d: 0, km_28d_prev: 0};
-      const now = Date.now(), d28 = 28 * 864e5;
       for (const a of actividades) {
         t.actividades++; t.km += +a.km || 0; t.desnivel_m += +a.desnivel_m || 0; t.horas += +a.horas || 0;
         t.kudos += +a.kudos || 0; t.prs += +a.prs || 0;
-        const age = now - parse(a.fecha).getTime();
-        if (age >= 0 && age < d28) t.km_28d += +a.km || 0; else if (age >= d28 && age < 2 * d28) t.km_28d_prev += +a.km || 0;
+      }
+      // Las últimas 4 semanas no dependen de la temporada elegida (y cruzan el cambio de año).
+      const hoy = dash.hoyLocal(), d28 = haceDias(27), d56 = haceDias(55);
+      for (const a of todas) {
+        const f = a.fecha.slice(0, 10);
+        if (f > hoy) continue;
+        if (f >= d28) t.km_28d += +a.km || 0; else if (f >= d56) t.km_28d_prev += +a.km || 0;
       }
       for (const k in t) t[k] = Math.round(t[k]);
       return [t];
     }
   });
+
+  // Fracción del año transcurrida en hora local, y días desde el 1 de enero.
+  const avanceAnio = (y) => {
+    const ini = new Date(y, 0, 1), fin = new Date(y + 1, 0, 1), now = new Date();
+    return {frac: Math.min(1, Math.max(0, (now - ini) / (fin - ini))), dias: Math.max(0, (Math.min(now, fin) - ini) / 864e5), fin, now};
+  };
+  // Con menos de 3 semanas de temporada, la proyección lineal no tiene sentido (el 1 de
+  // enero, una sola salida "proyectaba" 50.000 km): no se muestra.
+  const DIAS_MIN_PROY = 21;
 
   dash.calc('progreso', {
     inputs: ['actividades', 'objetivos'],
@@ -44,13 +60,12 @@
       const y = year();
       const g = {...OBJETIVOS};
       for (const o of objetivos || []) for (const k in g) if (Number(o[k]) > 0) g[k] = Number(o[k]);
-      const ini = Date.UTC(y, 0, 1), fin = Date.UTC(y + 1, 0, 1), now = Date.now();
-      const frac = Math.min(1, Math.max(0, (now - ini) / (fin - ini)));
+      const {frac, dias, fin, now} = avanceAnio(y);
       const tot = {km: 0, desnivel_m: 0, horas: 0, actividades: 0};
       for (const a of actividades) { tot.km += +a.km || 0; tot.desnivel_m += +a.desnivel_m || 0; tot.horas += +a.horas || 0; tot.actividades += 1; }
-      const semanas = Math.max(0, (fin - Math.max(now, ini)) / (7 * 864e5));
+      const semanas = Math.max(0, (fin - now) / (7 * 864e5));
       return Object.keys(g).map((m) => ({metrica: m, actual: Math.round(tot[m]), meta: g[m], pct: Math.round(tot[m] / g[m] * 100),
-        esperado_pct: Math.round(frac * 100), proyeccion: frac > 0 ? Math.round(tot[m] / frac) : 0,
+        esperado_pct: Math.round(frac * 100), proyeccion: frac >= 1 ? Math.round(tot[m]) : (dias >= DIAS_MIN_PROY ? Math.round(tot[m] / frac) : null),
         por_semana: semanas >= 1 ? Math.round(Math.max(0, g[m] - tot[m]) / semanas) : 0}));
     }
   });
@@ -120,13 +135,18 @@
         t.km += +a.km || 0; t.desnivel_m += +a.desnivel_m || 0; t.horas += +a.horas || 0; t.actividades++;
         m.set(y, t);
       }
-      const hoy = new Date(), yh = hoy.getFullYear();
-      const frac = (hoy - new Date(yh, 0, 1)) / (new Date(yh + 1, 0, 1) - new Date(yh, 0, 1));
-      return [...m.values()].sort((a, b) => a.anio - b.anio).map((t) => {
-        const r = {anio: t.anio, km: Math.round(t.km), desnivel_m: Math.round(t.desnivel_m), horas: Math.round(t.horas), actividades: t.actividades};
-        if (t.anio === yh && frac > 0) for (const k of ['km', 'desnivel_m', 'horas']) r[k + '_proy'] = Math.round(t[k] / frac);
-        return r;
-      });
+      const yh = new Date().getFullYear(), {frac, dias} = avanceAnio(yh);
+      // Todos los años entre el primero y el último, también los que no tienen actividades.
+      const ys = [...m.keys()];
+      if (!ys.length) return [];
+      const out = [];
+      for (let y = Math.min(...ys); y <= Math.max(...ys); y++) {
+        const t = m.get(y) || {anio: y, km: 0, desnivel_m: 0, horas: 0, actividades: 0};
+        const r = {anio: y, km: Math.round(t.km), desnivel_m: Math.round(t.desnivel_m), horas: Math.round(t.horas), actividades: t.actividades};
+        if (y === yh && frac < 1 && dias >= DIAS_MIN_PROY) for (const k of ['km', 'desnivel_m', 'horas']) r[k + '_proy'] = Math.round(t[k] / frac);
+        out.push(r);
+      }
+      return out;
     }
   });
 
@@ -161,80 +181,9 @@
     }
   });
 
-  // Forma (CTL), fatiga (ATL) y frescura (TSB) con el esfuerzo relativo como carga diaria.
-  dash.calc('carga', {
-    inputs: ['todas'],
-    fn: (todas) => {
-      const dia = new Map();
-      for (const a of todas) { const k = a.fecha.slice(0, 10); dia.set(k, (dia.get(k) || 0) + (+a.esfuerzo || 0)); }
-      if (!dia.size) return [];
-      const ini = new Date([...dia.keys()].sort()[0] + 'T00:00:00Z'), hoy = new Date();
-      const fin = new Date(Date.UTC(hoy.getFullYear(), hoy.getMonth(), hoy.getDate()));
-      let ctl = 0, atl = 0;
-      const out = [];
-      for (let d = ini; d <= fin; d = new Date(d.getTime() + 864e5)) {
-        const k = d.toISOString().slice(0, 10), c = dia.get(k) || 0;
-        const tsb = ctl - atl;
-        ctl += (c - ctl) / 42; atl += (c - atl) / 7;
-        out.push({fecha: k, carga: c, forma: Math.round(ctl), fatiga: Math.round(atl), frescura: Math.round(tsb)});
-      }
-      return out.slice(-182);
-    }
-  });
-
-  const DUR = [5, 15, 30, 60, 120, 300, 600, 1200, 1800, 3600, 5400, 7200, 10800];
-  dash.calc('curva', {
-    inputs: ['detalles', 'perfil'],
-    fn: (detalles, perfil) => {
-      const y = String(year()), hace42 = new Date(Date.now() - 42 * 864e5).toISOString().slice(0, 19);
-      const kg = Number(perfil[0]?.peso_kg) || null;
-      const n = {temporada: 0, reciente: 0};
-      const best = Object.fromEntries(DUR.map((d) => [d, {d, temporada: null, t_fecha: null, reciente: null, wkg: null}]));
-      for (const a of detalles) {
-        if (!a.curva) continue;
-        const enT = a.fecha.startsWith(y), enR = a.fecha >= hace42;
-        if (enT) n.temporada++;
-        if (enR) n.reciente++;
-        for (const d of DUR) {
-          const v = a.curva[d];
-          if (!v) continue;
-          if (enT && v > (best[d].temporada || 0)) { best[d].temporada = v; best[d].t_fecha = a.fecha; }
-          if (enR && v > (best[d].reciente || 0)) best[d].reciente = v;
-        }
-      }
-      return DUR.map((d) => ({...best[d], wkg: kg && best[d].temporada ? Math.round(best[d].temporada / kg * 100) / 100 : null, n_temporada: n.temporada, n_reciente: n.reciente}));
-    }
-  });
-
-  dash.calc('zonas_sem', {
-    inputs: ['detalles'],
-    fn: (detalles) => {
-      const lunes = (s) => { const d = new Date(s.slice(0, 10) + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return d.toISOString().slice(0, 10); };
-      const hoy = new Date().toISOString().slice(0, 10);
-      const semanas = [];
-      for (let i = 11; i >= 0; i--) { const d = new Date(lunes(hoy) + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - 7 * i); semanas.push(d.toISOString().slice(0, 10)); }
-      const m = new Map(semanas.map((s) => [s, {semana: s, zfc: [], zw: []}]));
-      for (const a of detalles) {
-        const r = m.get(lunes(a.fecha));
-        if (!r) continue;
-        for (const k of ['zfc', 'zw']) (a[k] || []).forEach((v, i) => { r[k][i] = (r[k][i] || 0) + v / 3600; });
-      }
-      return [...m.values()];
-    }
-  });
-
   dash.calc('logros', {
     inputs: ['segmentos'],
     fn: (segmentos) => [...segmentos].sort((a, b) => b.fecha.localeCompare(a.fecha) || (a.kom_rank || 99) - (b.kom_rank || 99))
-  });
-
-  // Carreras de la temporada elegida (las de todos los años están en 'carreras').
-  dash.calc('carreras_temp', {
-    inputs: ['carreras'],
-    fn: (carreras) => {
-      const y = String(year());
-      return carreras.filter((c) => c.fecha.startsWith(y)).sort((a, b) => b.fecha.localeCompare(a.fecha));
-    }
   });
 
   dash.calc('wkg', {
@@ -268,6 +217,8 @@
     const enCurso = year() >= new Date().getFullYear();
     for (const e of document.querySelectorAll('.pe-curso')) e.hidden = !enCurso;
     for (const e of document.querySelectorAll('.pe-pasado')) e.hidden = enCurso;
+    const p = dash.data('progreso').data?.find((r) => r.metrica === 'km');
+    for (const e of document.querySelectorAll('.pe-proy')) e.hidden = !enCurso || !p || p.proyeccion == null;
   });
 
   for (const d of document.querySelectorAll('#logros-mas')) {

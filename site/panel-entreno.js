@@ -1,0 +1,311 @@
+// Cálculos de entrenamiento: carga (TSS), forma/fatiga/frescura, curva de potencia,
+// eFTP, zonas, resistencia aeróbica, carreras (etapas y ediciones) y el camino hacia
+// el objetivo A de la temporada (la carrera con prioridad A del calendario).
+{
+  const P = window.pe;
+  const DIA = 864e5;
+  const addDias = (s, n) => { const d = new Date(s + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  const difDias = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / DIA);
+  const mediana = (xs) => { const s = [...xs].sort((a, b) => a - b); const n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : null; };
+  const media = (xs) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : 0);
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  const esBici = (d) => /Ride$/.test(d || '');
+  Object.assign(P, {addDias, difDias});
+
+  // ---------- Carga por actividad (TSS) ----------------------------------------------
+  // Con potencia: TSS = horas · IF² · 100, con IF = potencia normalizada / FTP de esa época.
+  // Sin potencia: el esfuerzo relativo de Strava (pulso), pasado a escala TSS con la
+  // relación que tienen tus propias salidas con ambos datos. Sin ninguno: estimación por
+  // horas y deporte.
+  const ftpEn = (hist, fecha, actual) => { let f = actual; for (const h of hist || []) if (h.desde <= fecha) f = h.ftp; return f; };
+  P.ftpEn = ftpEn;
+
+  dash.calc('tss', {
+    inputs: ['todas', 'ftp_hist', 'zonas'],
+    fn: (todas, hist, zonas) => {
+      const actual = Number(zonas[0]?.ftp) || null;
+      const base = todas.map((a) => {
+        const ftp = ftpEn(hist, a.fecha.slice(0, 10), actual);
+        if (a.np && a.horas > 0 && ftp) { const iF = a.np / ftp; return {a, ftp, iF, tss: a.horas * iF * iF * 100, fuente: 'potencia'}; }
+        return {a, ftp, iF: null, tss: null, fuente: null};
+      });
+      const ratios = base.filter((b) => b.tss != null && b.a.esfuerzo > 0 && b.a.horas >= 0.75).map((b) => b.tss / b.a.esfuerzo);
+      const k = ratios.length >= 10 ? clamp(mediana(ratios), 0.4, 2.5) : 1;
+      const porId = new Map();
+      for (const b of base) {
+        let {tss, fuente} = b;
+        const a = b.a;
+        if (tss == null && a.esfuerzo > 0) { tss = a.esfuerzo * k; fuente = 'pulso'; }
+        if (tss == null && a.horas > 0) { tss = a.horas * (esBici(a.deporte) ? 45 : a.deporte === 'WeightTraining' ? 35 : 25); fuente = 'estimada'; }
+        porId.set(a.id, {tss: Math.round(Math.min(tss || 0, 900)), if: b.iF ? Math.round(b.iF * 100) / 100 : null, fuente, ftp: b.ftp});
+      }
+      return {porId, k, n_potencia: ratios.length};
+    }
+  });
+
+  // Forma (CTL, 42 días), fatiga (ATL, 7 días) y frescura (TSB = CTL − ATL del día
+  // anterior, como TrainingPeaks), día a día desde la primera actividad hasta hoy.
+  dash.calc('carga_total', {
+    inputs: ['todas', 'tss'],
+    fn: (todas, T) => {
+      const dia = new Map();
+      for (const a of todas) { const k = a.fecha.slice(0, 10); dia.set(k, (dia.get(k) || 0) + (T.porId.get(a.id)?.tss || 0)); }
+      if (!dia.size) return [];
+      const hoy = dash.hoyLocal();
+      let ctl = 0, atl = 0;
+      const out = [];
+      for (let d = [...dia.keys()].sort()[0]; d <= hoy; d = addDias(d, 1)) {
+        const c = dia.get(d) || 0, tsb = ctl - atl;
+        ctl += (c - ctl) / 42; atl += (c - atl) / 7;
+        out.push({fecha: d, carga: c, forma: ctl, fatiga: atl, frescura: tsb});
+      }
+      return out;
+    }
+  });
+  const redondeo = (r) => ({fecha: r.fecha, carga: Math.round(r.carga), forma: Math.round(r.forma), fatiga: Math.round(r.fatiga), frescura: Math.round(r.frescura)});
+  dash.calc('carga', {inputs: ['carga_total'], fn: (C) => C.slice(-182).map(redondeo)});
+
+  // Estado de hoy: forma, rampa semanal y alertas.
+  dash.calc('hoy', {
+    inputs: ['carga_total'],
+    fn: (C) => {
+      if (!C.length) return null;
+      const h = C[C.length - 1], s7 = C[Math.max(0, C.length - 8)], s28 = C.slice(-28);
+      const rampa = h.forma - s7.forma, ratio = h.forma > 1 ? h.fatiga / h.forma : null;
+      const alertas = [];
+      if (rampa > 8) alertas.push(['bad', `Tu forma sube ${Math.round(rampa)} puntos por semana: por encima de 8 crece el riesgo de sobrecarga o lesión.`]);
+      else if (rampa > 6) alertas.push(['warn', `Subida de carga fuerte (+${Math.round(rampa)} por semana). Asegura el descanso.`]);
+      if (h.frescura < -30) alertas.push(['bad', `Frescura de ${Math.round(h.frescura)}: mucha fatiga acumulada. Mete 2–3 días suaves.`]);
+      if (ratio && ratio > 1.5) alertas.push(['warn', `La fatiga es ${ratio.toFixed(1).replace('.', ',')} veces tu forma: pico de carga muy alto para tu nivel actual.`]);
+      if (rampa < -4 && h.forma > 20) alertas.push(['warn', `Estás perdiendo forma (−${Math.round(-rampa)} por semana). Normal en descanso de fin de temporada; si no, sube la carga.`]);
+      const estado = h.frescura > 15 ? ['Muy fresco (perdiendo forma)', 'warn'] : h.frescura > 5 ? ['Fresco: listo para competir', 'ok'] : h.frescura >= -10 ? ['Equilibrado', ''] :
+        h.frescura >= -30 ? ['Cargando: zona productiva', 'ok'] : ['Riesgo de sobrecarga', 'bad'];
+      return {forma: h.forma, fatiga: h.fatiga, frescura: h.frescura, rampa, ratio, media28: media(s28.map((r) => r.carga)), estado, alertas};
+    }
+  });
+
+  // ---------- Potencia ----------------------------------------------------------------
+  const DUR = [5, 15, 30, 60, 120, 300, 600, 1200, 1800, 3600, 5400, 7200, 10800];
+  P.DUR = DUR;
+  // Curva de la temporada elegida, de la anterior y (si es la temporada en curso) de las últimas 6 semanas.
+  dash.calc('curva', {
+    inputs: ['detalles', 'perfil'],
+    fn: (detalles, perfil) => {
+      const y = P.year(), enCurso = y >= new Date().getFullYear();
+      const hace42 = (() => { const d = new Date(); d.setDate(d.getDate() - 42); return dash.hoyLocal(d); })();
+      const kg = Number(perfil[0]?.peso_kg) || null;
+      const n = {temporada: 0, anterior: 0, reciente: 0};
+      const best = Object.fromEntries(DUR.map((d) => [d, {d, temporada: null, t_fecha: null, t_id: null, anterior: null, reciente: null}]));
+      for (const a of detalles) {
+        if (!a.curva) continue;
+        const enT = a.fecha.startsWith(String(y)), enA = a.fecha.startsWith(String(y - 1)), enR = enCurso && a.fecha.slice(0, 10) >= hace42;
+        if (enT) n.temporada++; if (enA) n.anterior++; if (enR) n.reciente++;
+        for (const d of DUR) {
+          const v = a.curva[d];
+          if (!v) continue;
+          if (enT && v > (best[d].temporada || 0)) Object.assign(best[d], {temporada: v, t_fecha: a.fecha, t_id: a.id});
+          if (enA && v > (best[d].anterior || 0)) best[d].anterior = v;
+          if (enR && v > (best[d].reciente || 0)) best[d].reciente = v;
+        }
+      }
+      return DUR.map((d) => ({...best[d], wkg: kg && best[d].temporada ? Math.round(best[d].temporada / kg * 100) / 100 : null,
+        n_temporada: n.temporada, n_anterior: n.anterior, n_reciente: n.reciente, en_curso: enCurso}));
+    }
+  });
+
+  // FTP estimado (eFTP) con tus mejores potencias recientes: el mayor entre el 95 % de
+  // 20 min, la potencia crítica del modelo 5/20 min y tu mejor hora.
+  dash.calc('eftp', {
+    inputs: ['detalles', 'zonas'],
+    fn: (detalles, zonas) => {
+      const ftp = Number(zonas[0]?.ftp) || null;
+      const est = (desde) => {
+        const b = {300: 0, 1200: 0, 3600: 0}; let n = 0;
+        for (const a of detalles) if (a.curva && a.fecha.slice(0, 10) >= desde) { n++; for (const d in b) b[d] = Math.max(b[d], a.curva[d] || 0); }
+        if (!b[1200]) return null;
+        const cp = b[300] ? (b[1200] * 1200 - b[300] * 300) / 900 : 0;
+        return {eftp: Math.round(Math.max(0.95 * b[1200], Math.min(cp, b[1200]), b[3600])), p20: b[1200], p5: b[300], p60: b[3600], n};
+      };
+      const d = (n) => { const x = new Date(); x.setDate(x.getDate() - n); return dash.hoyLocal(x); };
+      const r = est(d(42)) || est(d(90));
+      if (!r) return null;
+      return {...r, ftp, dif_pct: ftp ? Math.round((r.eftp / ftp - 1) * 100) : null};
+    }
+  });
+
+  const lunesDe = (s) => { const d = new Date(s.slice(0, 10) + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return d.toISOString().slice(0, 10); };
+  P.lunesDe = lunesDe;
+
+  // Horas en cada zona por semana: las 12 últimas de la temporada elegida (hasta hoy si
+  // es la temporada en curso), con la fecha local.
+  dash.calc('zonas_sem', {
+    inputs: ['detalles'],
+    fn: (detalles) => {
+      const y = P.year(), hoy = dash.hoyLocal();
+      const fin = y >= Number(hoy.slice(0, 4)) ? hoy : `${y}-12-31`;
+      const semanas = [];
+      for (let i = 11; i >= 0; i--) semanas.push(addDias(lunesDe(fin), -7 * i));
+      const m = new Map(semanas.map((s) => [s, {semana: s, zfc: [], zw: []}]));
+      for (const a of detalles) {
+        const r = m.get(lunesDe(a.fecha));
+        if (!r) continue;
+        for (const k of ['zfc', 'zw']) (a[k] || []).forEach((v, i) => { r[k][i] = (r[k][i] || 0) + v / 3600; });
+      }
+      return [...m.values()];
+    }
+  });
+
+  // Resistencia aeróbica: desacoplamiento Pw:HR de las salidas de 1 h o más.
+  dash.calc('resistencia', {
+    inputs: ['detalles', 'todas'],
+    fn: (detalles, todas) => {
+      const y = String(P.year()), porId = new Map(todas.map((a) => [a.id, a]));
+      return detalles.filter((d) => d.dec != null && d.fecha.startsWith(y) && porId.has(d.id))
+        .map((d) => ({id: d.id, fecha: d.fecha, dec: d.dec, nombre: porId.get(d.id).nombre, horas: porId.get(d.id).horas, np: porId.get(d.id).np}))
+        .sort((a, b) => a.fecha.localeCompare(b.fecha));
+    }
+  });
+
+  // ---------- Carreras: etapas y ediciones -------------------------------------------
+  // (mismas reglas que scripts/carreras.mjs)
+  const nombreBase = (nombre = '') => String(nombre).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/\b(19|20)\d{2}\b|\b\d{1,2}\b/g, ' ')
+    .replace(/\b(\d+)?\s*(a|ª|era|er|ero|º|o)?\s*etapa\s*\d*\b|\betapa\b|\bstage\s*\d*\b/g, ' ')
+    .replace(/\b(1era|2a|3a|1a|1ª|2ª|3ª|dnf|race|by|de|del|la|el|los|las|y|a|en|hasta|\w*km\w*)\b/g, ' ')
+    .replace(/[^a-z0-9ñ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const palabras = (n) => new Set(nombreBase(n).split(' ').filter((w) => w.length > 2));
+  const jaccard = (A, B) => { if (!A.size || !B.size) return 0; let n = 0; for (const w of A) if (B.has(w)) n++; return n / (A.size + B.size - n); };
+  const esEtapa = (n) => /etapa|stage/i.test(n || '');
+  const nombreSinEtapa = (n) => n.replace(/\b(\d+\s*(ª|a|era|º)?\s*)?etapa\s*\d*\b|\bstage\s*\d*\b/ig, ' ').replace(/\s+/g, ' ').trim().replace(/^./, (c) => c.toUpperCase());
+  P.nombreBase = nombreBase;
+
+  // Las vueltas por etapas (días seguidos, mismo nombre) se agrupan en una sola carrera:
+  // la clasificación final es la de la última etapa.
+  dash.calc('carreras_grp', {
+    inputs: ['carreras', 'tss'],
+    fn: (carreras, T) => {
+      const cs = [...carreras].sort((a, b) => a.fecha.localeCompare(b.fecha)).map((c) => ({...c, tss: T.porId.get(c.id)?.tss ?? null, if: T.porId.get(c.id)?.if ?? null}));
+      const out = [];
+      for (const c of cs) {
+        const prev = out[out.length - 1];
+        const ult = prev && (prev.etapas ? prev.etapas[prev.etapas.length - 1] : prev);
+        if (ult && (esEtapa(c.nombre) || esEtapa(ult.nombre)) && difDias(ult.fecha.slice(0, 10), c.fecha.slice(0, 10)) <= 2 &&
+            jaccard(palabras(c.nombre), palabras(ult.nombre)) >= 0.5) {
+          if (!prev.etapas) out[out.length - 1] = {...prev, etapas: [prev]};
+          const g = out[out.length - 1];
+          g.etapas.push(c);
+          const e = g.etapas;
+          Object.assign(g, {nombre: nombreSinEtapa(e[0].nombre), fecha_fin: c.fecha, km: e.reduce((s, x) => s + x.km, 0), desnivel_m: e.reduce((s, x) => s + x.desnivel_m, 0),
+            tiempo_s: e.reduce((s, x) => s + (x.tiempo_s || 0), 0), horas: e.reduce((s, x) => s + (x.horas || 0), 0), tss: e.reduce((s, x) => s + (x.tss || 0), 0),
+            general: c.general ?? g.general, general_total: c.general != null ? c.general_total : g.general_total,
+            categoria: c.categoria ?? g.categoria, categoria_total: c.categoria != null ? c.categoria_total : g.categoria_total,
+            cat_nombre: c.cat_nombre || g.cat_nombre, dnf: e.some((x) => x.dnf), np: null, if: null, clima: g.clima || c.clima});
+        } else out.push(c);
+      }
+      return out.sort((a, b) => b.fecha.localeCompare(a.fecha));
+    }
+  });
+  dash.calc('carreras_temp', {inputs: ['carreras_grp'], fn: (g) => g.filter((c) => c.fecha.startsWith(String(P.year())))});
+
+  // Ediciones anteriores de una carrera: mismo nombre (sin años ni etapas) y misma época
+  // del año. "Gigante de Piedra" no empareja con "Gigante de Piedra Small".
+  const DISTINTIVAS = new Set(['small', 'plata', 'oro', 'corta', 'larga', 'mini', 'media', 'half', 'short', 'long', 'junior', 'non', 'stop', 'nonstop', 'xco', 'ultra', 'marcha', 'open']);
+  const ediciones = (nombre, fecha, grupos) => {
+    const base = palabras(nombre), mes = Number(fecha.slice(5, 7));
+    const cand = grupos.filter((g) => g.fecha.slice(0, 10) < fecha.slice(0, 10))
+      .filter((g) => { const dm = Math.abs(Number(g.fecha.slice(5, 7)) - mes); return Math.min(dm, 12 - dm) <= 1; })
+      .map((g) => ({g, w: palabras(g.nombre)}))
+      .filter(({w}) => (base.size && [...base].every((x) => w.has(x))) || jaccard(base, w) >= 0.75);
+    const extra = (w) => [...w].filter((x) => !base.has(x));
+    let sel = cand.filter((c) => extra(c.w).every((x) => !DISTINTIVAS.has(x)));
+    if (!sel.length && cand.length) {
+      const ref = [...cand].sort((a, b) => b.g.fecha.localeCompare(a.g.fecha))[0].w;
+      sel = cand.filter((c) => c.w.size === ref.size && [...ref].every((x) => c.w.has(x)));
+    }
+    return sel.map((c) => c.g).sort((a, b) => b.fecha.localeCompare(a.fecha));
+  };
+  P.ediciones = ediciones;
+
+  // ---------- Camino al objetivo A ----------------------------------------------------
+  const FASES = [
+    [113, 'Base', 'Volumen en Z2, fuerza en gimnasio y técnica en MTB. Sube la carga poco a poco: +3 a +5 de forma por semana.'],
+    [57, 'Construcción', 'Más horas y trabajo de umbral y sweet spot. Empieza con salidas largas de 4–6 h con desnivel.'],
+    [22, 'Específico', 'Simula la carrera: salidas muy largas con mucho desnivel, ritmo de carrera, comida y bebida como el día D.'],
+    [11, 'Pico', 'Últimos bloques duros. La última salida muy larga, unas 3 semanas antes. Empieza a cuidar el descanso.'],
+    [1, 'Puesta a punto', 'Baja el volumen un 40–50 % y mantén toques cortos de intensidad para llegar fresco (frescura de +5 a +15).'],
+    [0, 'Día de carrera', 'Todo el trabajo está hecho. Sal a disfrutar y a ejecutar tu plan de ritmo y nutrición.']
+  ];
+  const faseDe = (dias) => FASES.find(([min]) => dias >= min) || FASES[FASES.length - 1];
+  const simular = (ctl, atl, cargas) => cargas.map((c) => { const tsb = ctl - atl; ctl += (c - ctl) / 42; atl += (c - atl) / 7; return {ctl, atl, tsb}; });
+  const DIAS_TAPER = 10, TSB_OBJETIVO = 10;
+  // Factor de puesta a punto: la carga de los últimos días (fracción de la habitual) que
+  // deja la frescura del día de la carrera en TSB_OBJETIVO (+10), dentro de un 30–100 %.
+  const factorTaper = (ctl, atl, cargaBase, nCarga, nTaper) => {
+    let lo = 0.3, hi = 1;
+    for (let i = 0; i < 25; i++) {
+      const f = (lo + hi) / 2, s = simular(ctl, atl, [...Array(nCarga).fill(cargaBase), ...Array(nTaper).fill(cargaBase * f)]);
+      const u = s[s.length - 1], tsb = u ? u.ctl - u.atl : ctl - atl;
+      if (tsb > TSB_OBJETIVO) lo = f; else hi = f;
+    }
+    return (lo + hi) / 2;
+  };
+
+  dash.calc('camino', {
+    inputs: ['calendario', 'carga_total', 'carreras_grp', 'todas', 'tss'],
+    fn: (cal, C, grupos, todas, T) => {
+      const hoy = dash.hoyLocal();
+      const prox = (cal || []).filter((c) => c.fecha >= hoy);
+      const A = prox.find((c) => c.prioridad === 'A');
+      if (!A || !C.length) return {sinA: true, prox};
+      const dias = difDias(hoy, A.fecha), [, fase, consejo] = faseDe(dias);
+      const porFecha = new Map(C.map((r) => [r.fecha, r]));
+      const h = C[C.length - 1];
+
+      // Ediciones anteriores de la carrera A con la forma con que llegaste a cada una.
+      const eds = ediciones(A.nombre, A.fecha, grupos).map((g) => {
+        const f = g.fecha.slice(0, 10), r = porFecha.get(f);
+        const tray = [];
+        for (let k = -150; k <= 0; k += 2) { const x = porFecha.get(addDias(f, k)); if (x) tray.push({k, ctl: x.forma}); }
+        return {...g, ctl: r ? r.forma : null, tsb: r ? r.frescura : null, tray};
+      });
+      const mejorCtl = Math.max(0, ...eds.map((e) => e.ctl || 0));
+
+      // Objetivo de forma: un poco por encima de tu mejor llegada anterior, sin pedir
+      // más de +6 de forma por semana desde hoy.
+      const semanasCarga = Math.max(0, (dias - DIAS_TAPER) / 7);
+      const deseado = mejorCtl ? mejorCtl + 5 : h.forma + 15;
+      const objetivo = Math.round(Math.max(h.forma, Math.min(deseado + 4, h.forma + 6 * semanasCarga)));
+      const nCarga = Math.max(0, dias - DIAS_TAPER), q = 41 / 42;
+      // Carga diaria constante que lleva tu forma al objetivo justo antes de la puesta a punto.
+      const L = nCarga > 0 ? Math.max(0, (objetivo - h.forma * q ** nCarga) / (1 - q ** nCarga)) : h.forma;
+      const nTaper = Math.min(dias, DIAS_TAPER);
+      const fP = factorTaper(h.forma, h.fatiga, L, nCarga, nTaper);
+      const plan = [...Array(nCarga).fill(L), ...Array(nTaper).fill(L * fP)];
+      const m28 = media(C.slice(-28).map((r) => r.carga)), fA = factorTaper(h.forma, h.fatiga, m28, nCarga, nTaper);
+      const actual = h.forma > 0 ? [...Array(nCarga).fill(m28), ...Array(nTaper).fill(m28 * fA)] : [];
+      const sPlan = simular(h.forma, h.fatiga, plan), sAct = simular(h.forma, h.fatiga, actual);
+      const fechas = plan.map((_, i) => addDias(hoy, i + 1));
+      const enDia = (s, f) => { const i = difDias(hoy, f) - 1; return i >= 0 && i < s.length ? s[i] : null; };
+      const llegada = (s) => { const r = s.length ? s[s.length - 1] : null; return r ? {ctl: r.ctl, tsb: r.ctl - r.atl} : {ctl: h.forma, tsb: h.forma - h.fatiga}; };
+
+      // Salida más larga de las últimas 8 semanas frente a la duración de la carrera.
+      const d56 = addDias(hoy, -56);
+      const larga = todas.filter((a) => esBici(a.deporte) && a.fecha.slice(0, 10) >= d56).sort((a, b) => b.horas - a.horas)[0] || null;
+      const durCarrera = eds.find((e) => !e.dnf && e.horas)?.horas || null;
+      const semanaTss = Math.round(7 * (dias > DIAS_TAPER ? L : L * fP));
+      const semanaActual = Math.round(todas.filter((a) => a.fecha.slice(0, 10) >= lunesDe(hoy)).reduce((s, a) => s + (T.porId.get(a.id)?.tss || 0), 0));
+
+      const hitos = prox.filter((c) => c !== A && c.fecha <= A.fecha).map((c) => {
+        const p = enDia(sPlan, c.fecha), e = ediciones(c.nombre, c.fecha, grupos);
+        return {...c, dias: difDias(hoy, c.fecha), ctl: p ? p.ctl : null, tsb: p ? p.tsb : null, ultima: e[0] || null};
+      });
+      const despues = prox.filter((c) => c.fecha > A.fecha).map((c) => ({...c, dias: difDias(hoy, c.fecha), ultima: ediciones(c.nombre, c.fecha, grupos)[0] || null}));
+
+      return {A, dias, fase, consejo, objetivo, cargaDia: L, taperPct: Math.round((1 - fP) * 100), semanaTss, semanaActual, rampa: semanasCarga > 0 ? (objetivo - h.forma) / semanasCarga : 0,
+        hoy: {fecha: hoy, ctl: h.forma, atl: h.fatiga, tsb: h.frescura},
+        llegadaPlan: llegada(sPlan), llegadaActual: llegada(sAct), eds, hitos, despues, larga, durCarrera,
+        serie: fechas.map((f, i) => ({fecha: f, plan: sPlan[i].ctl, planTsb: sPlan[i].tsb, actual: sAct[i] ? sAct[i].ctl : null})),
+        historia: C.slice(-150).map((r) => ({fecha: r.fecha, ctl: r.forma, tsb: r.frescura}))};
+    }
+  });
+}
