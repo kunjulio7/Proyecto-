@@ -19,3 +19,5 @@ jobs:
         with:
           node-version: 24
       - run: node --test test/*.test.mjs
+      # Comprueba que todos los scripts compilan (los tests no cargan actualizar-datos.mjs).
+      - run: for f in scripts/*.mjs; do node --check "$f"; done
