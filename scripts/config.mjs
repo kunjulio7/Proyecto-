@@ -67,3 +67,10 @@ export function leerAjustes(texto = '') {
   }
   return [...out.values()].sort((a, b) => a.fecha.localeCompare(b.fecha));
 }
+
+// Fecha de la última revisión semanal, de la línea "# revisado: AAAA-MM-DD" de
+// plan/ajustes.txt (la escribe Claude cada lunes, haya o no cambios).
+export function leerRevision(texto = '') {
+  const m = String(texto).match(/^#\s*revisad[oa]\s*:?\s*(\d{4}-\d{2}-\d{2})/im);
+  return m ? m[1] : null;
+}

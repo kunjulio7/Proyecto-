@@ -4,3 +4,4 @@
 # Tipos: descanso, recuperacion, z2, fuerza, tempo, sweet spot, umbral, vo2,
 #        fondo largo, fondo medio, simulacro, activacion
 # Los días con ajuste se mantienen y el resto de la semana se recalcula alrededor.
+# La línea «# revisado: AAAA-MM-DD» marca la última revisión semanal (el panel la muestra).

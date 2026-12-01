@@ -21,7 +21,7 @@ import {necesita, pedirToken, leerRefreshToken, guardarRefreshToken, api, uso, q
 import {curvaPotencia, tiempoEnZonas, zonasPotencia, desacoplamiento} from './analisis.mjs';
 import {notas, leerPuesto} from './carreras.mjs';
 import {sensaciones} from './sensaciones.mjs';
-import {leerCalendario, leerFtp, leerSemana, leerAjustes} from './config.mjs';
+import {leerCalendario, leerFtp, leerSemana, leerAjustes, leerRevision} from './config.mjs';
 import {marcarDuplicadas} from './duplicadas.mjs';
 import {climaCarrera} from './clima.mjs';
 
@@ -289,7 +289,8 @@ const calendario = leerCalendario(process.env.PANEL_CARRERAS || '');
 const ftpHist = leerFtp(process.env.PANEL_FTP || '', ftp);
 const horasSemana = leerSemana(process.env.PANEL_SEMANA || '');
 const rutaAjustes = new URL('../plan/ajustes.txt', import.meta.url);
-const ajustesPlan = existsSync(rutaAjustes) ? leerAjustes(readFileSync(rutaAjustes, 'utf8')) : [];
+const textoAjustes = existsSync(rutaAjustes) ? readFileSync(rutaAjustes, 'utf8') : '';
+const ajustesPlan = leerAjustes(textoAjustes);
 
 const datos = {
   generado: new Date().toISOString(),
@@ -307,7 +308,8 @@ const datos = {
     sensaciones: sens,
     calendario,
     semana: [{horas: horasSemana}],
-    ajustes: ajustesPlan
+    ajustes: ajustesPlan,
+    revision: [{fecha: leerRevision(textoAjustes)}]
   }
 };
 
