@@ -27,3 +27,25 @@ export function leerFtp(texto = '', actual = null) {
   if (!lista.length && actual) lista.push({desde: '1900-01-01', ftp: actual});
   return lista;
 }
+
+// PANEL_SEMANA: horas disponibles cada día de la semana para el plan de entrenamiento:
+//   L=0, M=1.5, X=1.5, J=1.5, V=0, S=5, D=3.5
+// También vale un total semanal ("13"), que se reparte como el reparto por defecto.
+// Si no existe, se usa el reparto por defecto (13 h).
+export const SEMANA_DEFECTO = [0, 1.5, 1.5, 1.5, 0, 5, 3.5];
+const LETRAS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
+export function leerSemana(texto = '') {
+  const t = String(texto).trim().replace(/(\d),(\d)/g, '$1.$2');
+  if (!t) return [...SEMANA_DEFECTO];
+  if (/^\d+(\.\d+)?\s*h?$/i.test(t)) {
+    const total = Math.min(40, Number(t.replace(/h/i, '')));
+    const def = SEMANA_DEFECTO.reduce((s, x) => s + x, 0);
+    return SEMANA_DEFECTO.map((h) => Math.round(h * total / def * 4) / 4);
+  }
+  const out = [...SEMANA_DEFECTO];
+  for (const p of t.split(/[\n,;]/)) {
+    const m = /^\s*([LMXJVSD])\w*\s*[=:]\s*(\d+(?:\.\d+)?)\s*h?\s*$/i.exec(p);
+    if (m) out[LETRAS.indexOf(m[1].toUpperCase())] = Math.min(12, Number(m[2]));
+  }
+  return out;
+}

@@ -74,6 +74,7 @@ jobs:
           PANEL_NOMBRE: ${{ secrets.PANEL_NOMBRE }}
           PANEL_CARRERAS: ${{ secrets.PANEL_CARRERAS }}
           PANEL_FTP: ${{ secrets.PANEL_FTP }}
+          PANEL_SEMANA: ${{ secrets.PANEL_SEMANA }}
           PAGES_URL: ${{ steps.pages.outputs.base_url }}
           DESCARGA_COMPLETA: ${{ inputs.completa && '1' || '0' }}
           RELEER_CARRERAS: ${{ inputs.releer_carreras && '1' || '0' }}

@@ -67,6 +67,7 @@
     </a>
     <nav class="pe-nav" aria-label="Secciones del panel">
       <a href="#objetivo" aria-current="true">Objetivo</a>
+      <a href="#plan">Plan</a>
       <a href="#resumen">Resumen</a>
       <a href="#forma">Forma</a>
       <a href="#sec-potencia">Potencia</a>
@@ -107,6 +108,20 @@
           </div>
         </div>
       </div>
+    </section>
+
+    <section class="pe-card pe-plan" id="plan" aria-labelledby="plan-t">
+      <div class="pe-cardhead">
+        <div>
+          <h2 class="pe-h2" id="plan-t">Plan de entrenamiento</h2>
+          <p class="pe-sub" data-draw="plan_sub"></p>
+        </div>
+        <div class="pe-tabs" role="group" aria-label="Vista del plan" data-for="plan">
+          <button type="button" data-m="semana" aria-pressed="true">Esta semana</button>
+          <button type="button" data-m="largo" aria-pressed="false">Hasta la carrera</button>
+        </div>
+      </div>
+      <div data-draw="plan"></div>
     </section>
 
     <section class="pe-card pe-hero" id="resumen" aria-label="Resumen de la temporada">
@@ -374,6 +389,7 @@
 <script src="panel-entreno.js"></script>
 <script src="panel-draw.js"></script>
 <script src="panel-objetivo.js"></script>
+<script src="panel-plan.js"></script>
 <script src="boot.js"></script>
 </body>
 </html>
