@@ -66,9 +66,9 @@
       <span><span class="pe-brand-k pe-nombre" id="nombre-atleta">Ciclismo · temporada</span><h1 class="pe-brand-t">Panel de entrenamiento</h1></span>
     </a>
     <nav class="pe-nav" aria-label="Secciones del panel">
-      <a href="#hoy" aria-current="true">Hoy</a>
-      <a href="#objetivo">Objetivo</a>
-      <a href="#plan">Plan</a>
+      <a href="#hoy" class="pe-curso" aria-current="true">Hoy</a>
+      <a href="#objetivo" class="pe-curso">Objetivo</a>
+      <a href="#plan" class="pe-curso">Plan</a>
       <a href="#resumen">Resumen</a>
       <a href="#forma">Forma</a>
       <a href="#sec-potencia">Potencia</a>
@@ -86,9 +86,9 @@
   <div class="pe">
     <p class="pe-meta"><span class="pe-live" aria-hidden="true"></span><span>Datos de Strava actualizados el <span id="actualizado">—</span></span><a href="#" id="salir">Cerrar sesión</a></p>
 
-    <section class="pe-card pe-hoy" id="hoy" aria-label="Hoy" data-draw="hoy_vista"></section>
+    <section class="pe-card pe-hoy pe-curso" id="hoy" aria-label="Hoy" data-draw="hoy_vista"></section>
 
-    <section class="pe-card pe-objetivo" id="objetivo" aria-labelledby="camino-t">
+    <section class="pe-card pe-objetivo pe-curso" id="objetivo" aria-labelledby="camino-t">
       <p class="pe-eyebrow">Objetivo A de la temporada</p>
       <h2 class="pe-h1" id="camino-t" data-draw="camino_titulo">Tu objetivo de la temporada</h2>
       <div class="pe-camino-head" data-draw="camino_head"></div>
@@ -113,7 +113,7 @@
       </div>
     </section>
 
-    <section class="pe-card pe-plan" id="plan" aria-labelledby="plan-t">
+    <section class="pe-card pe-plan pe-curso" id="plan" aria-labelledby="plan-t">
       <div class="pe-cardhead">
         <div>
           <h2 class="pe-h2" id="plan-t">Plan de entrenamiento</h2>
