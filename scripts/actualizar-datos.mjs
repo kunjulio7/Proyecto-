@@ -4,7 +4,8 @@
 // Uso: node scripts/actualizar-datos.mjs dist
 // Secretos: STRAVA_CLIENT_ID, STRAVA_CLIENT_SECRET, PANEL_PASSWORD.
 // Opcionales: PANEL_NOMBRE (nombre en la cabecera), PANEL_CARRERAS (calendario de
-// próximas carreras) y PANEL_FTP (historial de FTP). Ver README.
+// próximas carreras), PANEL_FTP (historial de FTP) y PANEL_SEMANA (horas por día
+// para el plan de entrenamiento). Ver README.
 //
 // Entre ejecuciones guarda una caché cifrada (CACHE_FILE) con las actividades y el
 // detalle ya procesado de cada una, para no volver a pedirlo y respetar los límites
@@ -19,7 +20,7 @@ import {cifrar, cifrarPanel, descifrar, aColumnas, deColumnas} from './cifrado.m
 import {necesita, pedirToken, leerRefreshToken, guardarRefreshToken, api, uso, quedaTiempo, LimiteStrava} from './strava.mjs';
 import {curvaPotencia, tiempoEnZonas, zonasPotencia, desacoplamiento} from './analisis.mjs';
 import {notas, leerPuesto} from './carreras.mjs';
-import {leerCalendario, leerFtp} from './config.mjs';
+import {leerCalendario, leerFtp, leerSemana} from './config.mjs';
 import {marcarDuplicadas} from './duplicadas.mjs';
 import {climaCarrera} from './clima.mjs';
 
@@ -266,6 +267,7 @@ const carreras = actividades.filter((a) => a.carrera && !a.dup).map((a) => {
 
 const calendario = leerCalendario(process.env.PANEL_CARRERAS || '');
 const ftpHist = leerFtp(process.env.PANEL_FTP || '', ftp);
+const semana = leerSemana(process.env.PANEL_SEMANA || '');
 
 const datos = {
   generado: new Date().toISOString(),
@@ -280,7 +282,8 @@ const datos = {
     detalles,
     segmentos,
     carreras,
-    calendario
+    calendario,
+    semana: [{horas: semana}]
   }
 };
 

@@ -1,4 +1,4 @@
-// Carga los cálculos reales de la web (panel-setup.js y panel-entreno.js) en un
+// Carga los cálculos reales de la web (panel-setup.js, panel-entreno.js y panel-plan.js) en un
 // contexto aislado con d3 y una fecha fija, sin navegador.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -39,6 +39,7 @@ function panel(ahora, D) {
   };
   vm.runInContext(leer('panel-setup.js'), ctx);
   vm.runInContext(leer('panel-entreno.js'), ctx);
+  vm.runInContext(leer('panel-plan.js'), ctx);
   return ctx.dash;
 }
 
@@ -95,4 +96,51 @@ test('camino al objetivo A: llegada con frescura de +10', () => {
   assert.equal(c.dias, 186); assert.equal(c.fase, 'Base');
   assert.ok(Math.abs(c.llegadaPlan.tsb - 10) < 1, `frescura ${c.llegadaPlan.tsb}`);
   assert.equal(c.hitos.length, 1);
+});
+
+// Seis meses entrenando ~1,5 h al día seis días por semana, hasta el 29 de noviembre.
+const historial = () => {
+  const acts = [];
+  for (let i = 0; i < 182; i++) { const f = new Date(Date.UTC(2026, 5, 1) + i * 864e5).toISOString().slice(0, 10); if (i % 7 !== 6) acts.push(act(String(i), `${f}T09:00:00`, {np: 220, horas: 1.5})); }
+  return acts;
+};
+const cal2027 = [{fecha: '2027-02-21', nombre: 'Castellón Gravel Race', prioridad: 'B'}, {fecha: '2027-06-05', nombre: 'Gigante de Piedra', prioridad: 'A'}, {fecha: '2027-05-01', nombre: 'Small', prioridad: 'B'}];
+
+test('plan: bloques hasta la carrera A, semanas 3+1 y forma al objetivo', () => {
+  const p = panel('2026-12-01T12:00:00', {...base, actividades: historial(), calendario: cal2027}).data('plan').data;
+  assert.ok(p, 'hay plan');
+  assert.equal(p.semanas.length, 27);                       // del 30-11-2026 a la semana del 5-6-2027
+  assert.equal(p.semanas[0].lunes, '2026-11-30');
+  assert.equal(p.semanas.at(-1).lunes, '2027-05-31');
+  assert.deepEqual([...new Set(p.semanas.map((s) => s.fase))], ['Base', 'Construcción', 'Específico', 'Pico', 'Puesta a punto']);
+  assert.equal(p.semanas[3].tipo, 'descarga');
+  assert.ok(p.semanas[3].tss < p.semanas[2].tss * 0.75, 'la descarga baja la carga');
+  const cas = p.semanas.find((s) => s.carreras.some((c) => c.nombre.startsWith('Castellón')));
+  assert.equal(cas.tipo, 'carrera');
+  assert.ok(p.llegada.tsb >= 0 && p.llegada.tsb <= 25, `llega fresco (${p.llegada.tsb})`);
+  assert.equal(p.limitado, false);
+  assert.ok(Math.max(...p.semanas.map((s) => s.ctl)) >= p.objetivo - 3 || p.limitado, 'alcanza la forma objetivo o avisa');
+  // Nunca pide más horas de las disponibles salvo el simulacro de la fase específica.
+  for (const s of p.semanas) if (!s.claves.includes('simulacro') && s.tipo !== 'carrera' && s.tipo !== 'puesta') assert.ok(s.h <= p.horasDispo + 0.01, `${s.lunes}: ${s.h} h`);
+});
+
+test('plan: la semana en curso marca lo hecho y reajusta el resto', () => {
+  const acts = historial();
+  // Martes 1-12: hecho; el lunes era descanso.
+  acts.push(act('hoy', '2026-12-01T08:00:00', {np: 230, horas: 1.5}));
+  const p = panel('2026-12-01T19:00:00', {...base, actividades: acts, calendario: cal2027}).data('plan').data;
+  const d = p.semana.dias;
+  assert.equal(d.length, 7);
+  assert.equal(d[0].tipo, 'descanso'); assert.equal(d[0].estado, 'descanso');
+  assert.ok(['hecho', 'mas', 'medias'].includes(d[1].estado), d[1].estado);
+  assert.equal(d[5].tipo, 'fondo');
+  assert.equal(d[2].estado, null);
+  assert.ok(p.semana.hecho > 0);
+});
+
+test('disponibilidad: PANEL_SEMANA', async () => {
+  const {leerSemana} = await import('../scripts/config.mjs');
+  assert.deepEqual(leerSemana(''), [0, 1.5, 1.5, 1.5, 0, 5, 3.5]);
+  assert.deepEqual(leerSemana('L=0, M=2, X=1,5, J=1.5, V=1, S=6, D=4'), [0, 2, 1.5, 1.5, 1, 6, 4]);
+  assert.equal(leerSemana('15').reduce((a, b) => a + b, 0), 15);
 });

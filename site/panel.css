@@ -192,7 +192,7 @@
   #dash-root{padding-left:24px;padding-right:24px}
   .pe-nav{margin:0;padding:0 4px;justify-content:flex-start}
   .pe{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:row dense}
-  .pe>.pe-meta,.pe>.pe-sec,.pe>.pe-foot,#resumen,#objetivos-kpi,#acumulado,#semanal,#calendario,#disciplinas,#mejores,#recientes,#logros,#carreras,#editar-objetivos,#objetivo,#resistencia-card{grid-column:1/-1}
+  .pe>.pe-meta,.pe>.pe-sec,.pe>.pe-foot,#resumen,#objetivos-kpi,#acumulado,#semanal,#calendario,#disciplinas,#mejores,#recientes,#logros,#carreras,#editar-objetivos,#objetivo,#plan,#resistencia-card{grid-column:1/-1}
   .pe-hero{grid-template-columns:minmax(220px,300px) minmax(0,1fr);align-items:center;gap:24px;padding:20px 28px}
   .pe-hero .pe-lede{font-size:19px}
   .pe-tiles{gap:var(--gap)}
@@ -233,7 +233,7 @@
   .pe>*{grid-column:span 12}
   .pe-meta{margin:2px 0 -10px}
   /* Primer pantallazo: medidor alto a la izquierda; objetivos, acumulado y forma a su lado. */
-  #objetivo{grid-column:span 12}
+  #objetivo,#plan{grid-column:span 12}
   #resistencia-card{grid-column:span 12}
   #resumen{grid-column:span 4}
   #objetivos-kpi{grid-column:span 8;grid-template-columns:repeat(4,minmax(0,1fr))}
@@ -392,3 +392,30 @@ body.pe-con-ficha{overflow:hidden}
 .pe-stats5.pe-camino-tiles>*{grid-column:auto}
 .pe-stats5.pe-camino-tiles>:last-child{grid-column:1/-1}
 @media (min-width:768px) and (max-width:1199px){.pe-stats5.pe-camino-tiles{grid-template-columns:repeat(4,minmax(0,1fr))}.pe-stats5.pe-camino-tiles>:last-child{grid-column:auto}}
+/* Plan de entrenamiento */
+.pe-plan-dias{display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
+.pe-plan-dia{border:1px solid var(--line);border-radius:var(--r-sm);padding:10px 12px;background:var(--panel-2);min-width:0}
+.pe-plan-dia p{margin:0}
+.pe-plan-dia .pe-s{font-size:13px;margin-top:4px}
+.pe-plan-top{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;font-size:15px}
+.pe-plan-top b{min-width:52px;font-variant-numeric:tabular-nums}
+.pe-plan-l{font-size:14px;margin-top:6px!important;font-variant-numeric:tabular-nums}
+.pe-plan-hoy{border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}
+.pe-plan-descanso{background:transparent}
+.pe-plan-descanso .pe-plan-l{display:none}
+.pe-plan-carrera{border-color:var(--accent)}
+.pe-plan-chip{font:700 11px/1 var(--font-display);letter-spacing:.08em;text-transform:uppercase;padding:4px 6px;border-radius:5px;background:var(--accent);color:#fff}
+.pe-plan-aj{color:var(--accent-text)!important}
+.pe-plan-dia.pe-fila{cursor:pointer}
+.pe-plan-dia.pe-fila:hover{border-color:var(--accent)}
+.pe-plan-bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:6px}
+.pe-plan-bar i{display:block;height:100%;background:var(--accent);border-radius:3px}
+.pe-plan-foco{margin:0 0 10px}
+.pe-plan>.pe-alerta,.pe-plan [data-draw=plan]>.pe-alerta{margin:0 0 10px}
+.pe-plan-fig{position:relative;min-height:220px}
+.pe-plan-ley{margin:6px 0 12px}
+.pe-plan-ley .pe-sw{margin-left:2px}
+.pe-plan-acts{display:grid;gap:4px;margin-top:4px}
+.pe-plan-bloques{margin-top:6px}
+@media (min-width:768px){.pe-plan-dias{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (min-width:1200px){.pe-plan-dias{grid-template-columns:repeat(7,minmax(0,1fr))}.pe-plan-top b{min-width:0;width:100%}.pe-plan-bloques{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}}

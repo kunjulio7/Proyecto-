@@ -25,6 +25,7 @@ En el repo: **Settings → Secrets and variables → Actions → New repository 
 | `PANEL_NOMBRE` | *(opcional)* el nombre que aparece arriba del panel; si no está, se usa el de Strava |
 | `PANEL_CARRERAS` | *(opcional)* tu calendario de próximas carreras (ver abajo) |
 | `PANEL_FTP` | *(opcional)* tus cambios de FTP con su fecha, para calcular bien la carga de cada época (ver abajo) |
+| `PANEL_SEMANA` | *(opcional)* las horas que tienes cada día para el plan de entrenamiento (ver abajo) |
 
 Los secretos opcionales viajan cifrados dentro de los datos del panel: no quedan en el código público.
 
@@ -60,7 +61,15 @@ Usa nombres parecidos a los de tus actividades en Strava: así el panel encuentr
 
 Fechas desde las que cambió tu FTP, separadas por comas: `2024-01-01=290, 2025-03-01=305, 2026-04-01=321`. Sin este secreto se usa el FTP actual de Strava para todo el historial.
 
+## Horas por día para el plan (`PANEL_SEMANA`)
+
+Las horas que puedes entrenar cada día, de lunes (`L`) a domingo (`D`): `L=0, M=1.5, X=1.5, J=1.5, V=0, S=5, D=3.5`. También vale un total semanal (`13`), que se reparte como el ejemplo. Sin este secreto se usa ese mismo reparto de 13 h. Un día a 0 es de descanso.
+
 ## Qué muestra
+
+- **Plan de entrenamiento** generado hacia la carrera A:
+  - *Esta semana*: la sesión de cada día (tipo, duración, TSS y vatios según tu FTP), marcada como hecha, a medias o no hecha con lo que subes a Strava. Si vas por delante o por detrás, el resto de la semana se reajusta sin pasarte de tus horas.
+  - *Hasta la carrera*: bloques de base, construcción, específico, pico y puesta a punto con semanas de descarga cada 4, carga semanal prevista frente a la hecha, forma prevista y las carreras intermedias con su mini puesta a punto. La carga sube desde tu forma actual hasta la forma objetivo y la puesta a punto deja la frescura en +10 el día de la carrera.
 
 - **Camino al objetivo A**: cuenta atrás, fase del entrenamiento (base, construcción, específico, pico, puesta a punto) con su consejo, forma de hoy frente a la forma objetivo, carga de la semana, previsión de forma y frescura el día de la carrera (con el plan y si sigues como ahora), salida más larga reciente frente a la duración de la carrera, gráfico de forma hasta el día D comparado con tus ediciones anteriores, y las carreras intermedias.
 - **Forma, fatiga y frescura** (CTL/ATL/TSB) con la carga en **TSS calculada con tu potencia** (IF² · horas · 100). Sin potenciómetro se usa el esfuerzo relativo de Strava, calibrado con tus salidas que tienen ambos datos. Rampa semanal y alertas de sobrecarga.
