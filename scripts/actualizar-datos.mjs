@@ -20,7 +20,7 @@ import {cifrar, cifrarPanel, descifrar, aColumnas, deColumnas} from './cifrado.m
 import {necesita, pedirToken, leerRefreshToken, guardarRefreshToken, api, uso, quedaTiempo, LimiteStrava} from './strava.mjs';
 import {curvaPotencia, tiempoEnZonas, zonasPotencia, desacoplamiento} from './analisis.mjs';
 import {notas, leerPuesto} from './carreras.mjs';
-import {leerCalendario, leerFtp, leerSemana} from './config.mjs';
+import {leerCalendario, leerFtp, leerSemana, leerAjustes} from './config.mjs';
 import {marcarDuplicadas} from './duplicadas.mjs';
 import {climaCarrera} from './clima.mjs';
 
@@ -268,6 +268,8 @@ const carreras = actividades.filter((a) => a.carrera && !a.dup).map((a) => {
 const calendario = leerCalendario(process.env.PANEL_CARRERAS || '');
 const ftpHist = leerFtp(process.env.PANEL_FTP || '', ftp);
 const semana = leerSemana(process.env.PANEL_SEMANA || '');
+const rutaAjustes = new URL('../plan/ajustes.txt', import.meta.url);
+const ajustesPlan = existsSync(rutaAjustes) ? leerAjustes(readFileSync(rutaAjustes, 'utf8')) : [];
 
 const datos = {
   generado: new Date().toISOString(),
@@ -283,7 +285,8 @@ const datos = {
     segmentos,
     carreras,
     calendario,
-    semana: [{horas: semana}]
+    semana: [{horas: semana}],
+    ajustes: ajustesPlan
   }
 };
 

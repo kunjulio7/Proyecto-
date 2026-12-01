@@ -46,9 +46,14 @@
   // Sesiones de una semana. `target` es la carga (TSS) deseada; `dispo` las horas por día;
   // `carreras` las del calendario que caen esta semana; `dias` [desde, hasta] (0–6) los
   // días a planificar (para reajustar el resto de la semana en curso).
-  const construir = ({lunes, fase, tipo, target, dispo, carreras = [], durCarrera = () => 4, dias = [0, 6], fijos = {}}) => {
+  const construir = ({lunes, fase, tipo, target, dispo, carreras = [], durCarrera = () => 4, dias = [0, 6], fijos = {}, ajustes = null}) => {
     const S = Array.from({length: 7}, (_, i) => ({fecha: addDias(lunes, i), i, dispo: dispo[i] || 0, tipo: null, h: 0, tss: 0}));
     const activo = (i) => i >= dias[0] && i <= dias[1];
+    // Ajustes hechos en la revisión: el día queda fijo con ese tipo (y duración, si la trae).
+    for (const s of S) {
+      const a = ajustes?.get(s.fecha);
+      if (a && TIPOS[a.tipo] && a.tipo !== 'carrera') Object.assign(s, {tipo: a.tipo, h: a.h || 0, ajustado: true, dispo: Math.max(s.dispo, a.h || 0)});
+    }
     for (const [i, s] of Object.entries(fijos)) Object.assign(S[i], s);
     // Carreras y sus días de alrededor.
     for (const c of carreras) {
@@ -112,8 +117,9 @@
   const capacidad = (args) => sumar(construir({...args, target: 1e6}));
 
   dash.calc('plan', {
-    inputs: ['camino', 'carga_total', 'todas', 'tss', 'semana', 'carreras_grp'],
-    fn: (c, C, todas, T, sem, grupos) => {
+    inputs: ['camino', 'carga_total', 'todas', 'tss', 'semana', 'carreras_grp', 'ajustes'],
+    fn: (c, C, todas, T, sem, grupos, aj) => {
+      const ajustes = new Map((Array.isArray(aj) ? aj : []).filter((a) => a && a.fecha && a.tipo).map((a) => [a.fecha, a]));
       if (!c || c.sinA || !C.length) return null;
       const dispo = Array.isArray(sem?.[0]?.horas) && sem[0].horas.length === 7 ? sem[0].horas.map(Number) : SEMANA_DEFECTO;
       const hoy = dash.hoyLocal(), lunes0 = lunesDe(hoy), A = c.A;
@@ -147,7 +153,7 @@
       const b0 = Math.max(150, 7 * c.hoy.ctl);
       const iniTaper = semanas.findIndex((s) => s.tipo === 'puesta');
       const nCarga = iniTaper < 0 ? semanas.length : iniTaper;
-      const capa = semanas.map((s) => capacidad({lunes: s.lunes, fase: s.fase, tipo: s.tipo, dispo, carreras: s.carreras, durCarrera}));
+      const capa = semanas.map((s) => capacidad({lunes: s.lunes, fase: s.fase, tipo: s.tipo, dispo, carreras: s.carreras, durCarrera, ajustes}));
       // Lo máximo que cabe en tus horas con una semana normal de carga de esa fase: las
       // semanas de descarga y de carrera se calculan sobre eso, no sobre lo imposible.
       const capaCarga = semanas.map((s) => capacidad({lunes: s.lunes, fase: s.fase === 'Puesta a punto' ? 'Pico' : s.fase, tipo: 'carga', dispo, carreras: [], durCarrera}));
@@ -168,7 +174,7 @@
       const simularPlan = (cargas) => {
         let ctl = c.hoy.ctl, atl = c.hoy.atl, llegada = null;
         const out = semanas.map((s, i) => {
-          const S = construir({lunes: s.lunes, fase: s.fase, tipo: s.tipo, target: cargas[i], dispo, carreras: s.carreras, durCarrera});
+          const S = construir({lunes: s.lunes, fase: s.fase, tipo: s.tipo, target: cargas[i], dispo, carreras: s.carreras, durCarrera, ajustes});
           for (const d of S) {
             if (d.fecha === A.fecha) llegada = {ctl: Math.round(ctl), tsb: Math.round(ctl - atl), tsbExacta: ctl - atl};
             if (d.fecha > hoy) { ctl += (d.tss - ctl) / 42; atl += (d.tss - atl) / 7; }
@@ -203,7 +209,7 @@
         const objetivoResto = Math.max(previstoResto * 0.6, Math.min(previstoResto * 1.15, s0.tss - hecho));
         const fijos = {};
         for (const d of s0.sesiones) if (d.i < desde) fijos[d.i] = {tipo: d.tipo, h: d.h, tss: real.get(d.fecha)?.tss || 0};
-        const A2 = construir({lunes: lunes0, fase: s0.fase, tipo: s0.tipo, target: objetivoResto + hecho, dispo, carreras: s0.carreras, durCarrera, dias: [desde, 6], fijos});
+        const A2 = construir({lunes: lunes0, fase: s0.fase, tipo: s0.tipo, target: objetivoResto + hecho, dispo, carreras: s0.carreras, durCarrera, dias: [desde, 6], fijos, ajustes});
         if (Math.abs(objetivoResto - previstoResto) > Math.max(25, previstoResto * 0.1)) ajuste = {previsto: Math.round(previstoResto), nuevo: Math.round(objetivoResto), sesiones: A2};
       }
       const dias = s0.sesiones.map((d) => {
@@ -269,7 +275,7 @@
     P.ficha({titulo: d.carrera ? d.carrera.nombre : t.n, sub: `${d.dia} ${P.fFecha(P.parse(d.fecha))} · Fase ${s.fase.toLowerCase()} · ${tipoSemana(s).toLowerCase()}`,
       datos: [['Qué hacer', t.d], ['Duración', d.h ? fH(d.h) : null], ['Vatios', vatios(d.tipo)], ['Carga prevista', d.tss ? `${d.tss} TSS` : null],
         ['Reajustado', d.nuevo ? `${TIPOS[d.nuevo.tipo].n} · ${fH(d.nuevo.h)} · ${d.nuevo.tss} TSS` : null],
-        ['Hecho', d.real ? `${fH(d.real.h)} · ${d.real.tss} TSS` : null], ['Estado', d.estado ? ESTADO[d.estado][0] : null]], bloques});
+        ['Ajuste', d.ajustado ? 'Cambiado en tu revisión semanal' : null], ['Hecho', d.real ? `${fH(d.real.h)} · ${d.real.tss} TSS` : null], ['Estado', d.estado ? ESTADO[d.estado][0] : null]], bloques});
   };
 
   dash.draw('plan_sub', (el) => {
@@ -306,6 +312,7 @@
       c.append(top);
       const linea = [hh ? fH(hh) : null, tss ? `${tss} TSS` : null, d.tipo !== 'carrera' ? vatios(d.nuevo?.tipo || d.tipo) : null].filter(Boolean).join(' · ');
       if (linea) c.append(P.nodo('p', 'pe-plan-l', linea));
+      if (d.ajustado) c.append(P.nodo('p', 'pe-s pe-plan-aj', 'Ajustado en tu revisión semanal'));
       if (d.nuevo) c.append(P.nodo('p', 'pe-s pe-plan-aj', `Reajustado (antes: ${TIPOS[d.tipo].n.toLowerCase()}${d.h ? `, ${fH(d.h)}` : ''})`));
       if (d.estado) {
         const [txt, cls] = ESTADO[d.estado];

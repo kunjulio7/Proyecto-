@@ -20,7 +20,7 @@ on:
     types: [completed]
   push:
     branches: [main]
-    paths: ['site/**', 'scripts/**', '.github/workflows/actualizar-panel.yml']
+    paths: ['site/**', 'scripts/**', 'plan/**', '.github/workflows/actualizar-panel.yml']
 
 permissions:
   contents: write
