@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {leerCalendario, leerFtp} from '../scripts/config.mjs';
+import {leerCalendario, leerFtp, conFtpStrava} from '../scripts/config.mjs';
 import {marcarDuplicadas} from '../scripts/duplicadas.mjs';
 
 test('calendario de carreras', () => {
@@ -12,6 +12,14 @@ test('calendario de carreras', () => {
 test('historial de FTP', () => {
   assert.deepEqual(leerFtp('2026-03-01=321, 2025-01-01=300'), [{desde: '2025-01-01', ftp: 300}, {desde: '2026-03-01', ftp: 321}]);
   assert.deepEqual(leerFtp('', 321), [{desde: '1900-01-01', ftp: 321}]);
+});
+
+test('cambio de FTP en Strava sin tocar PANEL_FTP', () => {
+  const h = leerFtp('2025-01-01=300, 2026-04-01=321');
+  assert.equal(conFtpStrava(h, {ftp: 321, desde: '2026-12-01'}), h, 'mismo valor: no cambia');
+  assert.deepEqual(conFtpStrava(h, {ftp: 300, desde: '2026-12-02'}).at(-1), {desde: '2026-12-02', ftp: 300, auto: true});
+  assert.equal(conFtpStrava(h, {ftp: 300, desde: '2026-03-01'}), h, 'PANEL_FTP más reciente manda');
+  assert.equal(conFtpStrava(h, null), h);
 });
 
 test('actividades duplicadas', () => {

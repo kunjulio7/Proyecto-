@@ -17,7 +17,8 @@
   // Sin potencia: el esfuerzo relativo de Strava (pulso), pasado a escala TSS con la
   // relación que tienen tus propias salidas con ambos datos. Sin ninguno: estimación por
   // horas y deporte.
-  const ftpEn = (hist, fecha, actual) => { let f = actual; for (const h of hist || []) if (h.desde <= fecha) f = h.ftp; return f; };
+  // Antes del primer cambio apuntado se usa el FTP más antiguo conocido, no el actual.
+  const ftpEn = (hist, fecha, actual) => { let f = hist?.length ? hist[0].ftp : actual; for (const h of hist || []) if (h.desde <= fecha) f = h.ftp; return f; };
   P.ftpEn = ftpEn;
 
   dash.calc('tss', {
