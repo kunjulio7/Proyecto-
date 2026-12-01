@@ -66,7 +66,8 @@
       <span><span class="pe-brand-k pe-nombre" id="nombre-atleta">Ciclismo · temporada</span><h1 class="pe-brand-t">Panel de entrenamiento</h1></span>
     </a>
     <nav class="pe-nav" aria-label="Secciones del panel">
-      <a href="#objetivo" aria-current="true">Objetivo</a>
+      <a href="#hoy" aria-current="true">Hoy</a>
+      <a href="#objetivo">Objetivo</a>
       <a href="#plan">Plan</a>
       <a href="#resumen">Resumen</a>
       <a href="#forma">Forma</a>
@@ -84,6 +85,8 @@
 
   <div class="pe">
     <p class="pe-meta"><span class="pe-live" aria-hidden="true"></span><span>Datos de Strava actualizados el <span id="actualizado">—</span></span><a href="#" id="salir">Cerrar sesión</a></p>
+
+    <section class="pe-card pe-hoy" id="hoy" aria-label="Hoy" data-draw="hoy_vista"></section>
 
     <section class="pe-card pe-objetivo" id="objetivo" aria-labelledby="camino-t">
       <p class="pe-eyebrow">Objetivo A de la temporada</p>

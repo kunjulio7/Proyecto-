@@ -171,3 +171,14 @@ test('fechas sin hora: válidas también en Safari', () => {
   assert.equal(P.parse('2026-11-30').toISOString(), '2026-11-30T00:00:00.000Z');
   assert.equal(P.parse('2026-11-30T09:15:00').toISOString(), '2026-11-30T09:15:00.000Z');
 });
+
+test('plan: comparador de escenarios de horas', () => {
+  // Pocas horas para que el plan quede corto y más horas sirvan.
+  const p = panel('2026-12-01T12:00:00', {...base, actividades: historial(), calendario: cal2027, semana: [{horas: [0, 1, 1, 1, 0, 3, 2]}]}).data('plan').data;
+  const [b, m1, m2, fi] = p.escenarios;
+  assert.equal(p.escenarios.map((e) => e.id).join(), 'base,mas1,mas2,finde');
+  assert.equal(b.extra, 0);
+  assert.ok(m1.extra > 0 && m2.extra > m1.extra && fi.extra > 0);
+  assert.ok(m2.pico >= m1.pico && m1.pico >= b.pico, `${b.pico} ${m1.pico} ${m2.pico}`);
+  assert.ok(m2.pico > b.pico, 'más horas, más forma');
+});

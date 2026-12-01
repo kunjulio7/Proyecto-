@@ -71,9 +71,11 @@ Cambios de sesión por día que el plan respeta, uno por línea: `AAAA-MM-DD | t
 
 ## Qué muestra
 
+- **Hoy**, lo primero al abrir el panel: la sesión que toca hoy (tipo, duración, TSS y vatios), si ya está hecha, la de mañana, tu frescura y forma, los días que faltan para la carrera A y las alertas de carga.
 - **Plan de entrenamiento** generado hacia la carrera A:
   - *Esta semana*: la sesión de cada día (tipo, duración, TSS y vatios según tu FTP), marcada como hecha, a medias o no hecha con lo que subes a Strava. Si vas por delante o por detrás, el resto de la semana se reajusta sin pasarte de tus horas.
   - *Hasta la carrera*: bloques de base, construcción, específico, pico y puesta a punto con semanas de descarga cada 4, carga semanal prevista frente a la hecha, forma prevista y las carreras intermedias con su mini puesta a punto. La carga sube desde tu forma actual hasta la forma objetivo y la puesta a punto deja la frescura en +10 el día de la carrera.
+  - *¿Y si entrenas más horas?*: compara tus horas actuales con +1 h o +2 h por semana en los bloques clave y con un fin de semana largo al mes, con la forma máxima, la forma y frescura del día de la carrera y las horas de más de cada opción.
 
 - **Camino al objetivo A**: cuenta atrás, fase del entrenamiento (base, construcción, específico, pico, puesta a punto) con su consejo, forma de hoy frente a la forma objetivo, carga de la semana, previsión de forma y frescura el día de la carrera (con el plan y si sigues como ahora), salida más larga reciente frente a la duración de la carrera, gráfico de forma hasta el día D comparado con tus ediciones anteriores, y las carreras intermedias.
 - **Forma, fatiga y frescura** (CTL/ATL/TSB) con la carga en **TSS calculada con tu potencia** (IF² · horas · 100). Sin potenciómetro se usa el esfuerzo relativo de Strava, calibrado con tus salidas que tienen ambos datos. Rampa semanal y alertas de sobrecarga.
