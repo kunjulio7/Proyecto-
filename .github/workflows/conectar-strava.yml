@@ -14,12 +14,12 @@ jobs:
   conectar:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.repository.default_branch }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22
+          node-version: 24
       - name: Cambiar el código por un token
         env:
           CODIGO: ${{ inputs.codigo }}
@@ -34,4 +34,4 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add .strava
           git commit -m 'Conectar Strava (token cifrado)' || echo 'Sin cambios'
-          git push
+          for i in 1 2 3; do git pull --rebase origin "${{ github.event.repository.default_branch }}" && git push && break; sleep 5; done

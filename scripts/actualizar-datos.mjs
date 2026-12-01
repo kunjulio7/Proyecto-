@@ -3,24 +3,36 @@
 //
 // Uso: node scripts/actualizar-datos.mjs dist
 // Secretos: STRAVA_CLIENT_ID, STRAVA_CLIENT_SECRET, PANEL_PASSWORD.
+// Opcionales: PANEL_NOMBRE (nombre en la cabecera), PANEL_CARRERAS (calendario de
+// próximas carreras) y PANEL_FTP (historial de FTP). Ver README.
 //
 // Entre ejecuciones guarda una caché cifrada (CACHE_FILE) con las actividades y el
 // detalle ya procesado de cada una, para no volver a pedirlo y respetar los límites
-// de Strava (100 peticiones cada 15 minutos, 1.000 al día).
+// de Strava (100 peticiones cada 15 minutos, 1.000 al día). Si la caché se pierde,
+// se reconstruye con los datos ya publicados en la web (PAGES_URL).
+//
+// Los logs de GitHub Actions son públicos: aquí solo se escriben recuentos, nunca
+// nombres, identificadores ni datos de actividades.
 import {writeFileSync, readFileSync, existsSync, mkdirSync} from 'node:fs';
 import {join, dirname} from 'node:path';
-import {cifrar, descifrar} from './cifrado.mjs';
+import {cifrar, cifrarPanel, descifrar, aColumnas, deColumnas} from './cifrado.mjs';
 import {necesita, pedirToken, leerRefreshToken, guardarRefreshToken, api, uso, quedaTiempo, LimiteStrava} from './strava.mjs';
-import {curvaPotencia, tiempoEnZonas, zonasPotencia} from './analisis.mjs';
+import {curvaPotencia, tiempoEnZonas, zonasPotencia, desacoplamiento} from './analisis.mjs';
 import {notas, leerPuesto} from './carreras.mjs';
+import {leerCalendario, leerFtp} from './config.mjs';
+import {marcarDuplicadas} from './duplicadas.mjs';
+import {climaCarrera} from './clima.mjs';
 
 const salida = process.argv[2] || 'dist';
 const CACHE_FILE = process.env.CACHE_FILE || '.cache/strava.enc.json';
-const DIAS_SEGMENTOS = 60;     // logros de segmentos de los últimos 60 días
-const DIAS_EXTRA_STREAMS = 120; // además de la temporada en curso
-const MAX_DETALLES = Number(process.env.MAX_DETALLES || 450); // por ejecución
-// Súbelo cuando cambien los campos que se guardan de cada actividad: fuerza una descarga completa.
-const ESQUEMA = 3;
+const REPO = process.env.GITHUB_REPOSITORY || 'local';
+const DIAS_SEGMENTOS = 60;      // logros de segmentos de los últimos 60 días
+const MAX_DETALLES = Number(process.env.MAX_DETALLES || 400); // peticiones de detalle por ejecución
+const MAX_CLIMA = 150;          // consultas de clima por ejecución (Open-Meteo, no Strava)
+// Súbelos cuando cambien los campos guardados: fuerzan una descarga completa (ESQUEMA)
+// o volver a pedir los streams (DETALLE).
+const ESQUEMA = 4;
+const DETALLE = 2;
 mkdirSync(salida, {recursive: true});
 
 writeFileSync(join(salida, 'config.json'), JSON.stringify({
@@ -37,13 +49,30 @@ const clave = necesita('PANEL_PASSWORD');
 const secreto = necesita('STRAVA_CLIENT_SECRET');
 
 // --- Caché ------------------------------------------------------------------
-let cache = {v: 2, actividades: {}, completa: null, detalles: {}, segmentos: {}, revisadas: {}, carreras: {}};
+const vacia = () => ({v: 2, actividades: {}, completa: null, detalles: {}, segmentos: {}, revisadas: {}, carreras: {}, clima: {}});
+let cache = vacia();
 if (existsSync(CACHE_FILE)) {
   try {
     const c = descifrar(JSON.parse(readFileSync(CACHE_FILE, 'utf8')), secreto);
-    if (c.v === 2) cache = c;
-    cache.carreras ||= {};
+    if (c.v === 2) cache = {...vacia(), ...c};
   } catch (e) { console.log(`Caché ilegible, se empieza de cero: ${e.message}`); }
+} else if (process.env.PAGES_URL) {
+  // Sin caché (caducada o borrada): se recupera el detalle desde los datos publicados.
+  try {
+    const r = await fetch(`${process.env.PAGES_URL.replace(/\/$/, '')}/data.enc.json`, {cache: 'no-store'});
+    if (r.ok) {
+      const pub = descifrar(await r.json(), clave).datasets || {};
+      const acts = deColumnas(pub.actividades) || [];
+      for (const d of pub.detalles || []) cache.detalles[d.id] = {curva: d.curva, zfc: d.zfc, zw: d.zw, dec: d.dec ?? null, v: d.v || 1};
+      for (const s of pub.segmentos || []) { const {actividad, actividad_nombre, fecha, ...resto} = s; (cache.segmentos[actividad] ||= []).push(resto); cache.revisadas[actividad] = true; }
+      for (const a of acts) if (a.prs > 0 && !cache.revisadas[a.id]) cache.revisadas[a.id] = true;
+      for (const c of pub.carreras || []) {
+        if (c.desc != null) cache.carreras[c.id] = {desc: c.desc, leida: Date.parse(pub.generado || 0) || 0};
+        if (c.clima !== undefined) cache.clima[c.id] = c.clima;
+      }
+      console.log('Caché recuperada desde los datos publicados.');
+    }
+  } catch (e) { console.log(`No se pudo recuperar la caché publicada: ${e.message}`); }
 }
 const guardarCache = () => {
   mkdirSync(dirname(CACHE_FILE), {recursive: true});
@@ -54,14 +83,14 @@ const guardarCache = () => {
 const tok = await pedirToken({grant_type: 'refresh_token', refresh_token: refresh});
 if (tok.refresh_token && tok.refresh_token !== refresh) {
   guardarRefreshToken(tok.refresh_token);
-  console.log('Strava ha renovado el refresh token; se guarda el nuevo.');
+  console.log('Strava ha renovado el token; se guarda el nuevo.');
 }
 const token = tok.access_token;
 
 // --- Perfil y zonas -----------------------------------------------------------
 const atleta = await api(token, '/athlete', {}, {reserva: -20});
 let zonasApi = null;
-try { zonasApi = await api(token, '/athlete/zones', {}, {reserva: -20}); } catch (e) { console.log(`Sin zonas: ${e.message}`); }
+try { zonasApi = await api(token, '/athlete/zones', {}, {reserva: -20}); } catch (e) { console.log(`Sin zonas (${e.status || 'error'}).`); }
 const zonasFc = (zonasApi?.heart_rate?.zones || []).map((z) => Number(z.min) || 0);
 const ftp = Number(atleta.ftp) || null;
 const zonasWApi = (zonasApi?.power?.zones || []).map((z) => Number(z.min) || 0);
@@ -69,6 +98,7 @@ const zonasW = zonasWApi.length ? zonasWApi : ftp ? zonasPotencia(ftp) : [];
 
 // --- Actividades (completas una vez por semana; si no, solo las recientes) -----
 const r1 = (x) => Math.round(x * 10) / 10;
+const r2 = (x) => Math.round(x * 100) / 100;
 const fila = (a) => ({
   id: String(a.id),
   ts: Math.round(Date.parse(a.start_date || a.start_date_local) / 1000) || 0,
@@ -87,13 +117,16 @@ const fila = (a) => ({
   kudos: a.kudos_count ?? 0,
   prs: a.pr_count ?? 0,
   manual: !!a.manual,
+  rodillo: !!a.trainer,
   // workout_type 11 = carrera en bici, 1 = carrera a pie
   carrera: a.workout_type === 11 || a.workout_type === 1,
-  tiempo_s: a.elapsed_time || 0
+  tiempo_s: a.elapsed_time || 0,
+  latlng: Array.isArray(a.start_latlng) && a.start_latlng.length === 2 ? [r2(a.start_latlng[0]), r2(a.start_latlng[1])] : null
 });
 
 const semana = 7 * 864e5;
-const completa = cache.esquema !== ESQUEMA || process.env.DESCARGA_COMPLETA === '1' || !cache.completa || Date.now() - Date.parse(cache.completa) > semana || !Object.keys(cache.actividades).length;
+const completa = cache.esquema !== ESQUEMA || process.env.DESCARGA_COMPLETA === '1' || !cache.completa ||
+  Date.now() - Date.parse(cache.completa) > semana || !Object.keys(cache.actividades).length;
 const tsMax = Math.max(0, ...Object.values(cache.actividades).map((a) => a.ts));
 const desde = completa ? 0 : tsMax - 45 * 86400;
 const nuevas = [];
@@ -112,33 +145,37 @@ if (completa) {
   for (const [id, a] of Object.entries(cache.actividades)) if (a.ts >= desde) delete cache.actividades[id];
 }
 for (const a of nuevas) { const f = fila(a); cache.actividades[f.id] = f; }
-console.log(`${completa ? 'Descarga completa' : 'Descarga incremental'}: ${nuevas.length} actividades leídas, ${Object.keys(cache.actividades).length} en total.`);
+console.log(`${completa ? 'Descarga completa' : 'Descarga incremental'}: ${nuevas.length} actividades leídas.`);
 
 // Quita de la caché el detalle de actividades borradas.
-for (const k of ['detalles', 'segmentos', 'revisadas', 'carreras']) {
+for (const k of ['detalles', 'segmentos', 'revisadas', 'carreras', 'clima']) {
   for (const id of Object.keys(cache[k])) if (!cache.actividades[id]) delete cache[k][id];
 }
 
 // --- Detalle por actividad (streams y segmentos), de la más reciente a la más antigua.
 const actividades = Object.values(cache.actividades).sort((a, b) => b.ts - a.ts);
+marcarDuplicadas(actividades);
 const ahora = Date.now() / 1000;
-const inicioTemporada = Date.UTC(new Date().getUTCFullYear(), 0, 1) / 1000;
-const ventanaStreams = Math.min(inicioTemporada, ahora - DIAS_EXTRA_STREAMS * 86400);
+// Streams desde el 1 de enero de la temporada anterior: curva y zonas de este año y del pasado.
+const ventanaStreams = Math.min(Date.UTC(new Date().getUTCFullYear() - 1, 0, 1) / 1000, ahora - 120 * 86400);
+const sinPuesto = (c) => { const p = leerPuesto(c?.desc || ''); return p.general == null && p.categoria == null && !p.dnf; };
+const releerTodas = process.env.RELEER_CARRERAS === '1';
 const tareas = [];
-// Carreras primero: son pocas. Las de los últimos 30 días se releen cada 12 h por si
-// añades el puesto en la descripción días después.
+// Carreras primero: son pocas. Las de los últimos 30 días se releen cada 12 h, y en la
+// descarga completa semanal se releen las que aún no tienen puesto, por si lo añades después.
 for (const a of actividades) {
-  if (!a.carrera) continue;
+  if (!a.carrera || a.dup) continue;
   const c = cache.carreras[a.id];
-  if (!c || (a.ts >= ahora - 30 * 86400 && Date.now() - (c.leida || 0) > 12 * 3600e3)) tareas.push({tipo: 'carrera', a});
+  if (!c || releerTodas || (a.ts >= ahora - 30 * 86400 && Date.now() - (c.leida || 0) > 12 * 3600e3) ||
+      (completa && sinPuesto(c) && Date.now() - (c.leida || 0) > 3 * 864e5)) tareas.push({tipo: 'carrera', a});
 }
 for (const a of actividades) {
-  if (a.manual) continue;
-  if (a.ts >= ventanaStreams && (a.np != null || a.fc != null) && !cache.detalles[a.id]) tareas.push({tipo: 'streams', a});
+  if (a.manual || a.dup) continue;
+  if (a.ts >= ventanaStreams && (a.np != null || a.fc != null) && cache.detalles[a.id]?.v !== DETALLE) tareas.push({tipo: 'streams', a});
   if (a.ts >= ahora - DIAS_SEGMENTOS * 86400 && a.prs > 0 && !cache.revisadas[a.id]) tareas.push({tipo: 'segmentos', a});
 }
 const pendientesAntes = tareas.length;
-let hechas = 0;
+let hechas = 0, errores = 0;
 try {
   for (const t of tareas) {
     if (hechas >= MAX_DETALLES || !quedaTiempo(60000)) break;
@@ -151,13 +188,14 @@ try {
         s = await api(token, `/activities/${t.a.id}/streams`, {keys: 'time,watts,heartrate', key_by_type: true});
       } catch (e) {
         if (e instanceof LimiteStrava) throw e;
-        if (e.status !== 404) console.log(`Streams de ${t.a.id}: ${e.message}`);
+        if (e.status !== 404) errores++;
       }
       const tiempo = s.time?.data || [];
-      const det = {};
+      const det = {v: DETALLE};
       if (s.watts?.data?.length) {
         det.curva = curvaPotencia(tiempo, s.watts.data);
         if (zonasW.length) det.zw = tiempoEnZonas(tiempo, s.watts.data, zonasW);
+        if (s.heartrate?.data?.length) det.dec = desacoplamiento(tiempo, s.watts.data, s.heartrate.data);
       }
       if (s.heartrate?.data?.length && zonasFc.length) det.zfc = tiempoEnZonas(tiempo, s.heartrate.data, zonasFc);
       cache.detalles[t.a.id] = det;
@@ -169,58 +207,83 @@ try {
           distancia_m: Math.round(e.segment?.distance || e.distance || 0), pendiente: e.segment?.average_grade ?? null,
           pr_rank: e.pr_rank ?? null, kom_rank: e.kom_rank ?? null}));
       cache.revisadas[t.a.id] = true;
+      // Si es carrera, aprovecha la misma petición para leer su descripción.
+      if (t.a.carrera) cache.carreras[t.a.id] = {desc: notas(d.description || ''), leida: Date.now()};
     }
     hechas++;
-    if (hechas % 25 === 0) { guardarCache(); console.log(`… ${hechas} detalles procesados (uso Strava ${uso.u15}/${uso.l15} en 15 min, ${uso.ud}/${uso.ld} hoy)`); }
+    if (hechas % 25 === 0) { guardarCache(); console.log(`… ${hechas} detalles procesados (uso de Strava: ${uso.u15}/${uso.l15} en 15 min, ${uso.ud}/${uso.ld} hoy)`); }
   }
 } catch (e) {
   if (!(e instanceof LimiteStrava)) throw e;
   console.log(e.message);
 }
 guardarCache();
-console.log(`Detalle de actividades: ${hechas} procesadas en esta ejecución, ${pendientesAntes - hechas} pendientes para las siguientes.`);
+console.log(`Detalle: ${hechas} procesados, ${pendientesAntes - hechas} pendientes para las siguientes ejecuciones${errores ? `, ${errores} con error de Strava` : ''}.`);
+
+// --- Clima de las carreras (Open-Meteo, coordenadas redondeadas a ~10 km) ------
+let climas = 0;
+for (const a of actividades) {
+  if (climas >= MAX_CLIMA || !quedaTiempo(30000)) break;
+  if (!a.carrera || a.dup || !a.latlng || !a.ts || !a.tiempo_s) continue;
+  const prev = cache.clima[a.id];
+  if (prev && (prev.temp != null || Date.now() - (prev.intento || 0) < 7 * 864e5)) continue;
+  if (ahora - a.ts < 3 * 86400) continue; // el archivo histórico tarda unos días en tener el dato
+  climas++;
+  try { cache.clima[a.id] = await climaCarrera(a.latlng, a.ts, a.tiempo_s); }
+  catch { cache.clima[a.id] = {temp: null, intento: Date.now()}; }
+}
+if (climas) { guardarCache(); console.log(`Clima: ${climas} carreras consultadas.`); }
 
 // --- Racha: semanas seguidas (lunes a domingo) con al menos una actividad ------
 const lunes = (s) => { const d = new Date(String(s).slice(0, 10) + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return d.toISOString().slice(0, 10); };
 const atras = (s) => { const d = new Date(s + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - 7); return d.toISOString().slice(0, 10); };
-const semanas = new Set(actividades.map((a) => lunes(a.fecha)));
+const validas = actividades.filter((a) => !a.dup);
+const semanas = new Set(validas.map((a) => lunes(a.fecha)));
 const hoyLocal = new Date().toLocaleString('sv-SE', {timeZone: 'Europe/Madrid'}).slice(0, 10);
 let sem = lunes(hoyLocal);
 const estado = semanas.has(sem) ? 'En curso' : 'Pendiente esta semana';
 if (!semanas.has(sem)) sem = atras(sem);
 let n = 0, inicio = null;
 while (semanas.has(sem)) { n++; inicio = sem; sem = atras(sem); }
-const racha = [{semanas: n, desde: inicio || hoyLocal, actividades: inicio ? actividades.filter((a) => a.fecha.slice(0, 10) >= inicio).length : 0, estado}];
+const racha = [{semanas: n, desde: inicio || hoyLocal, actividades: inicio ? validas.filter((a) => a.fecha.slice(0, 10) >= inicio).length : 0, estado}];
 
 const material = [...(atleta.bikes || []).map((g) => ({...g, tipo: 'Bici'})), ...(atleta.shoes || []).map((g) => ({...g, tipo: 'Calzado'}))]
   .map((g) => ({id: String(g.id), tipo: g.tipo, nombre: (g.name || g.nickname || '').trim(), km: Math.round((g.distance || 0) / 1000), retirado: !!g.retired}));
 
 const porId = cache.actividades;
-const detalles = Object.entries(cache.detalles).filter(([id, d]) => porId[id] && (d.curva || d.zfc || d.zw))
-  .map(([id, d]) => ({id, fecha: porId[id].fecha, deporte: porId[id].deporte, curva: d.curva || null, zfc: d.zfc || null, zw: d.zw || null}));
+const detalles = Object.entries(cache.detalles).filter(([id, d]) => porId[id] && !porId[id].dup && (d.curva || d.zfc || d.zw))
+  .map(([id, d]) => ({id, fecha: porId[id].fecha, deporte: porId[id].deporte, curva: d.curva || null, zfc: d.zfc || null, zw: d.zw || null, dec: d.dec ?? null, v: d.v || 1}));
 const segmentos = Object.entries(cache.segmentos).filter(([id]) => porId[id])
   .flatMap(([id, lista]) => lista.map((s) => ({...s, actividad: id, actividad_nombre: porId[id].nombre, fecha: porId[id].fecha})));
 
-const carreras = actividades.filter((a) => a.carrera).map((a) => {
+const carreras = actividades.filter((a) => a.carrera && !a.dup).map((a) => {
   const desc = cache.carreras[a.id]?.desc ?? null;
+  const cl = cache.clima[a.id];
   return {id: a.id, fecha: a.fecha, nombre: a.nombre, deporte: a.deporte, km: a.km, desnivel_m: a.desnivel_m, tiempo_s: a.tiempo_s,
-    ...leerPuesto(desc || '', a.nombre), notas: desc ? desc.split(/\r?\n/).filter(Boolean).slice(0, 3).join(' · ').slice(0, 160) : null, leida: desc != null};
+    horas: a.horas, np: a.np, w: a.w, fc: a.fc, esfuerzo: a.esfuerzo, vel_kmh: a.vel_kmh,
+    ...leerPuesto(desc || '', a.nombre), desc, leida: desc != null, clima: cl && cl.temp != null ? cl : null};
 });
+
+const calendario = leerCalendario(process.env.PANEL_CARRERAS || '');
+const ftpHist = leerFtp(process.env.PANEL_FTP || '', ftp);
 
 const datos = {
   generado: new Date().toISOString(),
   pendientes: pendientesAntes - hechas,
   datasets: {
-    actividades: actividades.map(({ts, manual, ...a}) => a),
+    actividades: aColumnas(actividades.map(({ts, manual, latlng, ...a}) => a)),
     racha,
     zonas: [{ftp, fc_zonas: zonasFc, w_zonas: zonasW}],
+    ftp_hist: ftpHist,
     perfil: [{nombre: atleta.firstname || '', nombre_completo: (process.env.PANEL_NOMBRE || [atleta.firstname, atleta.lastname].filter(Boolean).join(' ')).trim(), peso_kg: atleta.weight ?? null}],
     material,
     detalles,
     segmentos,
-    carreras
+    carreras,
+    calendario
   }
 };
 
-writeFileSync(join(salida, 'data.enc.json'), JSON.stringify(cifrar(datos, clave)) + '\n');
-console.log(`Datos cifrados en ${join(salida, 'data.enc.json')} · racha ${n} semanas · ${detalles.length} actividades con detalle · ${segmentos.length} logros en segmentos · ${carreras.length} carreras (${carreras.filter((c) => c.general || c.categoria).length} con puesto) · ${uso.llamadas} peticiones a Strava.`);
+const sobre = cifrarPanel(datos, clave, REPO);
+writeFileSync(join(salida, 'data.enc.json'), JSON.stringify(sobre) + '\n');
+console.log(`Datos publicados y cifrados (${Math.round(Buffer.byteLength(sobre.data) / 1024)} KB). Peticiones a Strava: ${uso.llamadas}.`);

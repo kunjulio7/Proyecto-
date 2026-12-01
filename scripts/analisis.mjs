@@ -53,3 +53,29 @@ export function tiempoEnZonas(tiempos, valores, limites) {
 
 // Zonas de potencia de Strava (7 zonas, % del FTP): mínimos de cada zona.
 export const zonasPotencia = (ftp) => [0, 0.56, 0.76, 0.91, 1.06, 1.21, 1.51].map((p) => Math.round(p * ftp));
+
+// Desacoplamiento aeróbico (Pw:HR): cuánto empeora la relación vatios/pulso de la
+// primera a la segunda mitad del tiempo pedaleando. Por debajo de ~5 % indica buena
+// base aeróbica. Solo para salidas de 1 h o más con potencia y pulso.
+export function desacoplamiento(tiempos, vatios, pulso) {
+  const n = tiempos.length;
+  if (n < 2 || vatios.length !== n || pulso.length !== n) return null;
+  const pts = [];
+  for (let i = 0; i < n; i++) {
+    const dt = i + 1 < n ? Math.min(tiempos[i + 1] - tiempos[i], 10) : 1;
+    const w = Number(vatios[i]), h = Number(pulso[i]);
+    if (dt > 0 && w > 0 && h > 40) pts.push([dt, w, h]);
+  }
+  const total = pts.reduce((s, p) => s + p[0], 0);
+  if (total < 3600) return null;
+  let acc = 0;
+  const mitad = [[0, 0, 0], [0, 0, 0]];
+  for (const [dt, w, h] of pts) {
+    const k = acc < total / 2 ? 0 : 1;
+    mitad[k][0] += dt; mitad[k][1] += w * dt; mitad[k][2] += h * dt;
+    acc += dt;
+  }
+  const ef = mitad.map(([t, w, h]) => (w / t) / (h / t));
+  if (!(ef[0] > 0)) return null;
+  return Math.round((ef[0] - ef[1]) / ef[0] * 1000) / 10;
+}

@@ -2,13 +2,17 @@ name: Actualizar panel
 
 on:
   schedule:
-    # Dos veces al día (hora UTC): 06:23 y 20:47 en verano peninsular.
+    # Dos veces al día (hora UTC): 06:23 y 20:47 en verano peninsular, una hora antes en invierno.
     - cron: '23 4 * * *'
     - cron: '47 18 * * *'
   workflow_dispatch:
     inputs:
       completa:
         description: 'Volver a descargar todas las actividades (no solo las recientes)'
+        type: boolean
+        default: false
+      releer_carreras:
+        description: 'Volver a leer la descripción de todas las carreras (puestos)'
         type: boolean
         default: false
   workflow_run:
@@ -22,6 +26,7 @@ permissions:
   contents: write
   pages: write
   id-token: write
+  actions: write
 
 concurrency:
   group: panel
@@ -36,52 +41,73 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
+      # Acciones fijadas por SHA (versión en el comentario). Dependabot las mantiene al día.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.repository.default_branch }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22
-      # Caché cifrada con el detalle ya descargado de cada actividad.
+          node-version: 24
+      - id: pages
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      # Caché cifrada con el detalle ya descargado de cada actividad. Si se pierde, el
+      # script la reconstruye a partir de los datos publicados (PAGES_URL).
       - name: Recuperar caché de Strava
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache
           key: strava-cache-${{ github.run_id }}
           restore-keys: strava-cache-
       - name: Preparar web
-        # Añade ?v=<versión> a los .js y .css para que el navegador no mezcle
-        # archivos de una publicación anterior guardados en caché.
+        # Añade ?v=<versión> a los .js, .css y al manifiesto para que el navegador no
+        # mezcle archivos de una publicación anterior guardados en caché.
         run: |
           cp -r site dist
           V="${GITHUB_SHA::7}-${GITHUB_RUN_ID}"
-          sed -i -E "s#(src|href)=\"([^\":]+\.(js|css))\"#\1=\"\2?v=$V\"#g" dist/*.html
+          sed -i -E "s#(src|href)=\"([^\":]+\.(js|css|webmanifest))\"#\1=\"\2?v=$V\"#g" dist/*.html
+          sed -i "s#__VERSION__#$V#g" dist/sw.js
       - name: Descargar y cifrar datos de Strava
         env:
           STRAVA_CLIENT_ID: ${{ secrets.STRAVA_CLIENT_ID }}
           STRAVA_CLIENT_SECRET: ${{ secrets.STRAVA_CLIENT_SECRET }}
           PANEL_PASSWORD: ${{ secrets.PANEL_PASSWORD }}
           PANEL_NOMBRE: ${{ secrets.PANEL_NOMBRE }}
+          PANEL_CARRERAS: ${{ secrets.PANEL_CARRERAS }}
+          PANEL_FTP: ${{ secrets.PANEL_FTP }}
+          PAGES_URL: ${{ steps.pages.outputs.base_url }}
           DESCARGA_COMPLETA: ${{ inputs.completa && '1' || '0' }}
+          RELEER_CARRERAS: ${{ inputs.releer_carreras && '1' || '0' }}
         run: node scripts/actualizar-datos.mjs dist
       - name: Guardar caché de Strava
         if: always()
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache
           key: strava-cache-${{ github.run_id }}-${{ github.run_attempt }}
+      # El token renovado se guarda siempre, aunque falle otro paso: Strava invalida el
+      # anterior, y perderlo obligaría a volver a conectar.
       - name: Guardar el token renovado
+        if: always()
         run: |
           if [ -n "$(git status --porcelain .strava)" ]; then
             git config user.name 'github-actions[bot]'
             git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
             git add .strava
             git commit -m 'Renovar token de Strava (cifrado)'
-            git push
+            for i in 1 2 3 4; do
+              git pull --rebase --autostash origin "${{ github.event.repository.default_branch }}" && git push && break
+              sleep $((i * 5))
+            done
           fi
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: dist
       - id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      # GitHub desactiva las tareas programadas de un repositorio tras 60 días sin
+      # actividad. Volver a «activar» el workflow en cada ejecución reinicia ese plazo.
+      - name: Mantener activa la programación
+        if: always() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/actualizar-panel.yml/enable" || true
