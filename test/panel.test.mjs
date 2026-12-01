@@ -40,6 +40,7 @@ function panel(ahora, D) {
   vm.runInContext(leer('panel-setup.js'), ctx);
   vm.runInContext(leer('panel-entreno.js'), ctx);
   vm.runInContext(leer('panel-plan.js'), ctx);
+  ctx.dash.__ctx = ctx;
   return ctx.dash;
 }
 
@@ -161,4 +162,12 @@ test('ajustes: plan/ajustes.txt', async () => {
   const {leerAjustes} = await import('../scripts/config.mjs');
   const a = leerAjustes('# comentario\n2026-12-05 | Descanso\n2026-12-03 | sweet spot | 1,5 h\n2026-12-04 | inventado | 1\nmal');
   assert.deepEqual(a, [{fecha: '2026-12-03', tipo: 'ss', h: 1.5}, {fecha: '2026-12-05', tipo: 'descanso', h: 0}]);
+});
+
+test('fechas sin hora: válidas también en Safari', () => {
+  const d = panel('2026-12-01T12:00:00', {...base, actividades: []});
+  // Safari da Invalid Date con "2026-11-30Z"; el panel debe añadir la medianoche.
+  const P = d.__ctx.window.pe;
+  assert.equal(P.parse('2026-11-30').toISOString(), '2026-11-30T00:00:00.000Z');
+  assert.equal(P.parse('2026-11-30T09:15:00').toISOString(), '2026-11-30T09:15:00.000Z');
 });
