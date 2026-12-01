@@ -267,7 +267,7 @@ const carreras = actividades.filter((a) => a.carrera && !a.dup).map((a) => {
 
 const calendario = leerCalendario(process.env.PANEL_CARRERAS || '');
 const ftpHist = leerFtp(process.env.PANEL_FTP || '', ftp);
-const semana = leerSemana(process.env.PANEL_SEMANA || '');
+const horasSemana = leerSemana(process.env.PANEL_SEMANA || '');
 const rutaAjustes = new URL('../plan/ajustes.txt', import.meta.url);
 const ajustesPlan = existsSync(rutaAjustes) ? leerAjustes(readFileSync(rutaAjustes, 'utf8')) : [];
 
@@ -285,7 +285,7 @@ const datos = {
     segmentos,
     carreras,
     calendario,
-    semana: [{horas: semana}],
+    semana: [{horas: horasSemana}],
     ajustes: ajustesPlan
   }
 };
