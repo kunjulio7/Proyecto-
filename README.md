@@ -69,6 +69,16 @@ Las horas que puedes entrenar cada día, de lunes (`L`) a domingo (`D`): `L=0, M
 
 Cambios de sesión por día que el plan respeta, uno por línea: `AAAA-MM-DD | tipo | horas (opcional)`, p. ej. `2026-12-05 | descanso` o `2026-12-03 | umbral | 1.5`. Los escribe Claude en la revisión semanal de los lunes (o cuando se lo pides). El resto de la semana se recalcula alrededor. El archivo es público: solo lleva fechas, tipos y horas, sin motivos.
 
+## Sensaciones (descripción de Strava)
+
+Escribe en la descripción de la actividad, en cualquier orden y formato parecido:
+`rpe 7 · piernas 6 · sueño 8`. Todo va de 1 a 10 (también vale `8/10` o `4/5`):
+`rpe` o `esfuerzo` es lo dura que se te hizo (10 = al límite); `piernas` y `sueño`, 10 = genial;
+`ánimo` es opcional. `dormí 6h` se guarda como horas de sueño. Si marcas el esfuerzo
+percibido en la app de Strava, cuenta como rpe cuando no lo escribes. Se leen las
+actividades de las últimas 6 semanas (las de los últimos 4 días se releen cada 8 h) y
+solo se guardan los números, cifrados como el resto, nunca el texto.
+
 ## Qué muestra
 
 - **Hoy**, lo primero al abrir el panel: la sesión que toca hoy (tipo, duración, TSS y vatios), si ya está hecha, la de mañana, tu frescura y forma, los días que faltan para la carrera A y las alertas de carga.

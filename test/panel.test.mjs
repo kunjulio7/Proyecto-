@@ -182,3 +182,24 @@ test('plan: comparador de escenarios de horas', () => {
   assert.ok(m2.pico >= m1.pico && m1.pico >= b.pico, `${b.pico} ${m1.pico} ${m2.pico}`);
   assert.ok(m2.pico > b.pico, 'más horas, más forma');
 });
+
+test('sensaciones: día a día con la carga, medias y avisos', () => {
+  const acts = [act('1', '2026-11-27T10:00:00', {np: 180}), act('2', '2026-11-29T10:00:00', {np: 180}), act('3', '2026-11-30T18:00:00', {np: 200}), act('4', '2026-10-01T10:00:00')];
+  const sensaciones = [
+    {id: '1', fecha: '2026-11-27T10:00:00', rpe: 7, piernas: 4, sueno: 5},
+    {id: '2', fecha: '2026-11-29T10:00:00', rpe: 8, piernas: 3, sueno: 4, sueno_h: 6},
+    {id: '3', fecha: '2026-11-30T18:00:00', piernas: 5},
+    {id: '4', fecha: '2026-10-01T10:00:00', rpe: 3}
+  ];
+  const S = panel('2026-12-01T12:00:00', {...base, actividades: acts, sensaciones}).data('sens').data;
+  assert.equal(S.dias.length, 56);
+  assert.equal(S.dias[S.dias.length - 1].fecha, '2026-12-01');
+  const d29 = S.dias.find((d) => d.fecha === '2026-11-29');
+  assert.equal(d29.piernas, 3); assert.equal(d29.sueno_h, 6); assert.ok(d29.tss > 0);
+  assert.equal(S.res.piernas.d7.v, 4); assert.equal(S.res.rpe.d7.v, 7.5); assert.equal(S.res.rpe.d28.n, 2);
+  const txt = S.alertas.map((a) => a[1]).join(' | ');
+  assert.match(txt, /Piernas flojas/); assert.match(txt, /Duermes mal/); assert.match(txt, /sesiones suaves/);
+  // Sin datos: nada que avisar.
+  const V = panel('2026-12-01T12:00:00', {...base, actividades: acts}).data('sens').data;
+  assert.equal(V.n, 0); assert.equal(V.alertas.length, 0);
+});

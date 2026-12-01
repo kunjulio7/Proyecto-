@@ -494,5 +494,7 @@
     if (c && !c.sinA) st.append(stat(c.A.nombre.replace(/^(la|el)\s+/i, ''), P.fInt(c.dias), c.dias === 1 ? 'día' : 'días', s ? `Semana: ${P.fInt(s.hecho)} / ${P.fInt(s.tss)} TSS` : c.fase));
     if (st.children.length) el.append(st);
     if (H?.alertas?.length) for (const [nivel, txt] of H.alertas) el.append(P.nodo('p', `pe-alerta pe-alerta-${nivel}`, txt));
+    const S = dash.data('sens').data;
+    if (S?.alertas?.length) for (const [nivel, txt] of S.alertas) el.append(P.nodo('p', `pe-alerta pe-alerta-${nivel}`, txt));
   });
 }
