@@ -1,0 +1,26 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {leerCalendario, leerFtp} from '../scripts/config.mjs';
+import {marcarDuplicadas} from '../scripts/duplicadas.mjs';
+
+test('calendario de carreras', () => {
+  const c = leerCalendario('2027-06-05 | Gigante de Piedra | A\n# comentario\n2027-05-01 | Small | b | fecha estimada\nmal | x\n2027-02-21|Castellón Gravel Race');
+  assert.deepEqual(c.map((x) => [x.fecha, x.prioridad]), [['2027-02-21', 'B'], ['2027-05-01', 'B'], ['2027-06-05', 'A']]);
+  assert.equal(c[1].nota, 'fecha estimada');
+});
+
+test('historial de FTP', () => {
+  assert.deepEqual(leerFtp('2026-03-01=321, 2025-01-01=300'), [{desde: '2025-01-01', ftp: 300}, {desde: '2026-03-01', ftp: 321}]);
+  assert.deepEqual(leerFtp('', 321), [{desde: '1900-01-01', ftp: 321}]);
+});
+
+test('actividades duplicadas', () => {
+  const acts = [
+    {id: '1', ts: 1000, tiempo_s: 3600, deporte: 'Ride', np: 200, km: 30},
+    {id: '2', ts: 1060, tiempo_s: 3500, deporte: 'VirtualRide', np: null, km: 29},
+    {id: '3', ts: 1000, tiempo_s: 3600, deporte: 'Walk', km: 4},
+    {id: '4', ts: 9000, tiempo_s: 3600, deporte: 'Ride', km: 20}
+  ];
+  assert.equal(marcarDuplicadas(acts), 1);
+  assert.deepEqual(acts.map((a) => a.dup), [false, true, false, false]);
+});

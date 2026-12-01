@@ -23,6 +23,8 @@
   --accent:light-dark(#e8480c,#ff5f1f);
   --accent-text:light-dark(#b93a08,#ff8a57);
   --on-accent:#fff;
+  /* Naranja más oscuro para fondos con texto blanco: contraste ≥ 4,5:1. */
+  --accent-strong:light-dark(#b83a06,#c2410c);
   --ok:light-dark(#2c7a10,#b5f23d);
   --warn:light-dark(#985f00,#ffb547);
   --bad:light-dark(#bf2530,#ff6b6b);

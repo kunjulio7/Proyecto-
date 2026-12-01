@@ -9,7 +9,7 @@ if (!/^[0-9a-f]{20,80}$/i.test(codigo)) {
 const t = await pedirToken({grant_type: 'authorization_code', code: codigo});
 const scope = String(t.scope || '');
 guardarRefreshToken(t.refresh_token);
-console.log(`Conectado como ${t.athlete?.firstname ?? 'atleta'} (${t.athlete?.id ?? '?'}).`);
+console.log('Strava conectado correctamente.');
 if (scope && !(scope.includes('activity:read_all') && scope.includes('profile:read_all'))) {
   console.log(`Aviso: permisos concedidos "${scope}". Sin activity:read_all y profile:read_all faltarán datos.`);
 }

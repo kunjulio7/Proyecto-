@@ -47,7 +47,67 @@
     t.style.left = Math.max(0, Math.min(el.clientWidth - w, px - w / 2)) + 'px';
     t.style.top = py + 'px';
   };
-  const interactivo = (svg, t, f) => svg.on('pointermove pointerdown', (ev) => { const [px, py] = d3.pointer(ev); f(px, py); }).on('pointerleave', () => { t.hidden = true; svg.select('.guide').attr('opacity', 0); });
+  // Ratón: el cuadro sigue al puntero. Táctil: se queda al levantar el dedo y se cierra
+  // al tocar fuera. Teclado: el gráfico recibe el foco y se recorre con las flechas.
+  const interactivo = (svg, t, f) => {
+    const ocultar = () => { t.hidden = true; svg.select('.guide').attr('opacity', 0); };
+    let px = null;
+    svg.attr('tabindex', 0).classed('pe-interactivo', true)
+      .on('pointermove pointerdown', (ev) => { const [x, y] = d3.pointer(ev); px = x; f(x, y); })
+      .on('pointerleave', (ev) => { if (ev.pointerType === 'mouse') ocultar(); })
+      .on('keydown', (ev) => {
+        const W = Number(svg.attr('width')) || 300;
+        if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') {
+          ev.preventDefault();
+          px = Math.max(0, Math.min(W, (px ?? W / 2) + (ev.key === 'ArrowRight' ? 1 : -1) * Math.max(6, W / 40)));
+          f(px, 0);
+        } else if (ev.key === 'Escape') ocultar();
+      })
+      .on('blur', ocultar);
+  };
+  document.addEventListener('pointerdown', (ev) => {
+    for (const t of document.querySelectorAll('.pe-tip')) if (!t.parentNode.contains(ev.target)) t.hidden = true;
+    for (const g of document.querySelectorAll('.pe-fig .guide')) if (!g.closest('.pe-fig').contains(ev.target)) g.setAttribute('opacity', 0);
+  }, {passive: true});
+
+  // ---------- Ficha inferior (detalle al tocar) ----------
+  const nodo = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  const enlaceStrava = (id, txt = 'Ver en Strava') => { const a = nodo('a', 'pe-strava', txt); a.href = `https://www.strava.com/activities/${encodeURIComponent(id)}`; a.target = '_blank'; a.rel = 'noopener'; return a; };
+  let foco = null;
+  const ficha = ({titulo, sub, datos = [], bloques = [], enlaces = []}) => {
+    const sh = document.getElementById('ficha'), c = document.getElementById('ficha-c');
+    if (!sh || !c) return;
+    c.replaceChildren();
+    c.append(nodo('h2', 'pe-h2', titulo));
+    c.querySelector('h2').id = 'ficha-t';
+    if (sub) c.append(nodo('p', 'pe-sub', sub));
+    if (datos.length) {
+      const dl = nodo('dl', 'pe-ficha-datos');
+      for (const [k, v, cls] of datos) { if (v == null || v === '') continue; const w = nodo('div', cls || ''); w.append(nodo('dt', null, k), nodo('dd', null, v)); dl.append(w); }
+      c.append(dl);
+    }
+    for (const b of bloques) if (b) c.append(b);
+    if (enlaces.length) { const p = nodo('p', 'pe-ficha-enlaces'); for (const e of enlaces) p.append(e); c.append(p); }
+    foco = document.activeElement;
+    sh.hidden = false;
+    document.body.classList.add('pe-con-ficha');
+    sh.querySelector('.pe-sheet-x').focus();
+  };
+  const cerrarFicha = () => {
+    const sh = document.getElementById('ficha');
+    if (!sh || sh.hidden) return;
+    sh.hidden = true; document.body.classList.remove('pe-con-ficha');
+    if (foco && foco.focus) foco.focus();
+  };
+  document.addEventListener('click', (ev) => { if (ev.target.closest('[data-cerrar]')) cerrarFicha(); });
+  document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') cerrarFicha(); });
+  // Filas de tabla que abren una ficha: con clic, toque o Intro.
+  const filaActiva = (tr, abrir) => {
+    tr.tabIndex = 0; tr.classList.add('pe-fila');
+    tr.addEventListener('click', (ev) => { if (!ev.target.closest('a')) abrir(); });
+    tr.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); abrir(); } });
+  };
+  Object.assign(P, {ficha, nodo, enlaceStrava, filaActiva});
 
   // Arco SVG para medidores (ángulos en radianes; 0 = arriba, sentido horario).
   const pt = (a, r) => [Math.sin(a) * r, -Math.cos(a) * r];
@@ -63,7 +123,7 @@
   dash.draw('t_des', (el) => { const r = res(); r ? el.textContent = P.fInt(r.desnivel_m) : dash1(el); });
   dash.draw('t_anio', (el) => { el.textContent = String(P.year()); });
   dash.draw('t_pct', (el) => { const r = rowOf('km'); r ? el.textContent = P.fInt(r.pct) : dash1(el); });
-  dash.draw('t_proy', (el) => { const r = rowOf('km'); r ? el.textContent = P.fInt(r.proyeccion) : dash1(el); });
+  dash.draw('t_proy', (el) => { const r = rowOf('km'); r && r.proyeccion != null ? el.textContent = P.fInt(r.proyeccion) : dash1(el); });
 
   // Medidor grande del objetivo de distancia, como el velocímetro de un ciclocomputador.
   dash.draw('anillo', (el) => {
@@ -80,7 +140,7 @@
       const a = ang(i / 40), big = i % 10 === 0, [x1, y1] = pt(a, R + 6), [x2, y2] = pt(a, R + (big ? 15 : 10));
       g.append('line').attr('x1', x1).attr('y1', y1).attr('x2', x2).attr('y2', y2).style('stroke', big ? 'var(--muted)' : 'var(--line)').style('stroke-width', big ? 2 : 1.25).style('stroke-linecap', 'round');
     }
-    const pp = r.meta > 0 ? r.proyeccion / r.meta : 0, pa = r.meta > 0 ? r.actual / r.meta : 0;
+    const pp = r.meta > 0 && r.proyeccion != null ? r.proyeccion / r.meta : 0, pa = r.meta > 0 ? r.actual / r.meta : 0;
     if (enCurso && pp > pa) g.append('path').attr('d', arc({startAngle: ang(pa) - 0.05, endAngle: ang(pp)})).style('fill', 'var(--accent)').style('fill-opacity', 0.22);
     const val = g.append('path').style('fill', 'var(--accent)');
     tweenArc(el, val, arc, a0, ang(pa));
@@ -98,7 +158,7 @@
     if (k < 1.25) t(-50, 'OBJETIVO DE DISTANCIA', '600 12px var(--font-display)', 'var(--muted)').style('letter-spacing', '.14em');
     t(44, `${P.fInt(r.actual)} km`, `600 ${px(24)} var(--font-display)`);
     t(44 + 6 + Math.max(16, 14 * k), `de ${P.fInt(r.meta)} km`, `500 ${px(13)} var(--font-text)`, 'var(--muted)');
-    t(R * 0.72 + 30, enCurso ? `PROYECCIÓN ${P.fInt(r.proyeccion)} KM` : (r.actual >= r.meta ? 'OBJETIVO CUMPLIDO' : 'TEMPORADA CERRADA'), `700 ${px(14)} var(--font-display)`, enCurso ? 'var(--accent-text)' : 'var(--muted)').style('letter-spacing', '.1em');
+    t(R * 0.72 + 30, enCurso ? (r.proyeccion != null ? `PROYECCIÓN ${P.fInt(r.proyeccion)} KM` : 'PROYECCIÓN EN 3 SEMANAS') : (r.actual >= r.meta ? 'OBJETIVO CUMPLIDO' : 'TEMPORADA CERRADA'), `700 ${px(14)} var(--font-display)`, enCurso ? 'var(--accent-text)' : 'var(--muted)').style('letter-spacing', '.1em');
     el.replaceChildren(svg.node());
   });
 
@@ -141,7 +201,7 @@
     const s3 = document.createElement('p'); s3.className = 'pe-s';
     const b3 = document.createElement('b'); b3.textContent = P.fInt(r.proyeccion) + (u ? ' ' + u : '');
     b3.dataset.source = 'progreso'; b3.dataset.where = 'metrica=' + m; b3.dataset.field = 'proyeccion';
-    if (enCurso) s3.append('Proyección ', b3);
+    if (enCurso && r.proyeccion != null) s3.append('Proyección ', b3);
     if (r.por_semana > 0 && r.actual < r.meta && enCurso) {
       const b4 = document.createElement('b'); b4.textContent = P.fInt(r.por_semana) + (u ? ' ' + u : '') + '/sem';
       b4.dataset.source = 'progreso'; b4.dataset.where = 'metrica=' + m; b4.dataset.field = 'por_semana';
@@ -168,7 +228,7 @@
     const now = new Date(), xe = now < x1 ? now : x1;
     pts.push({d: xe, v: cum});
     const W = el.clientWidth, H = alto(el, Math.max(260, Math.min(340, W * 0.62))), mg = {t: 24, r: 14, b: 26, l: 44};
-    const top = Math.max(r.meta, now < x1 ? r.proyeccion : 0, cum) * 1.04;
+    const top = Math.max(r.meta, now < x1 ? (r.proyeccion || 0) : 0, cum) * 1.04;
     const x = d3.scaleUtc([x0, x1], [mg.l, W - mg.r]), yS = d3.scaleLinear([0, top], [H - mg.b, mg.t]).nice();
     const u = P.UNIT[m];
     const svg = svgDe(W, H, `Acumulado de ${m} en ${y} frente al objetivo de ${r.meta}`);
@@ -177,7 +237,7 @@
     const area = d3.area().x((d) => x(d.d)).y0(yS(0)).y1((d) => yS(d.v)).curve(d3.curveStepAfter);
     svg.append('path').attr('d', area(pts)).style('fill', degradado(svg, nuevoId('ga'), c, 0.32));
     svg.append('line').attr('x1', x(x0)).attr('y1', yS(0)).attr('x2', x(x1)).attr('y2', yS(r.meta)).style('stroke', 'var(--ref)').style('stroke-dasharray', '6 5').style('stroke-width', 1.5);
-    if (now < x1) svg.append('line').attr('x1', x(xe)).attr('y1', yS(cum)).attr('x2', x(x1)).attr('y2', yS(r.proyeccion)).style('stroke', c).style('stroke-dasharray', '1 5').style('stroke-linecap', 'round').style('stroke-width', 2.5);
+    if (now < x1 && r.proyeccion != null) svg.append('line').attr('x1', x(xe)).attr('y1', yS(cum)).attr('x2', x(x1)).attr('y2', yS(r.proyeccion)).style('stroke', c).style('stroke-dasharray', '1 5').style('stroke-linecap', 'round').style('stroke-width', 2.5);
     svg.append('path').attr('d', d3.line().x((d) => x(d.d)).y((d) => yS(d.v)).curve(d3.curveStepAfter)(pts)).style('fill', 'none').style('stroke', c).style('stroke-width', 2.5).style('stroke-linejoin', 'round');
     svg.append('line').attr('x1', mg.l).attr('x2', W - mg.r).attr('y1', yS(0) + 0.5).attr('y2', yS(0) + 0.5).attr('class', 'base');
     svg.append('line').attr('x1', mg.l).attr('x2', W - mg.r).attr('y1', Math.round(yS(r.meta)) + 0.5).attr('y2', Math.round(yS(r.meta)) + 0.5).style('stroke', 'var(--ref)').style('stroke-opacity', 0.6);
@@ -288,8 +348,8 @@
     if (A.status !== 'ok') return nada(el, 'No se han podido cargar las actividades.');
     const y = P.year(), d0 = new Date(Date.UTC(y, 0, 1)), d1 = new Date(Date.UTC(y + 1, 0, 1));
     const days = d3.utcDay.range(d0, d1), w0 = d3.utcMonday.floor(d0);
-    const h = new Map();
-    for (const a of A.data) { const k = +d3.utcDay.floor(P.parse(a.fecha)); h.set(k, (h.get(k) || 0) + (+a.horas || 0)); }
+    const h = new Map(), acts = new Map();
+    for (const a of A.data) { const k = +d3.utcDay.floor(P.parse(a.fecha)); h.set(k, (h.get(k) || 0) + (+a.horas || 0)); (acts.get(k) || acts.set(k, []).get(k)).push(a); }
     const today = new Date(), dw = (d) => (d.getUTCDay() + 6) % 7;
     const op = (d) => { const v = h.get(+d); return v ? Math.min(1, 0.32 + v / 4.5) : (d > today ? 0.4 : 1); };
     const col = (d) => (h.get(+d) ? 'var(--accent)' : 'var(--grid)');
@@ -309,7 +369,7 @@
         const off = dw(mm);
         g.selectAll('rect').data(d3.utcDay.range(mm, d3.utcMonth.offset(mm, 1))).join('rect')
           .attr('x', (d) => dw(d) * cs).attr('y', (d) => 20 + Math.floor((d.getUTCDate() - 1 + off) / 7) * cs).attr('width', cs - 1.5).attr('height', cs - 1.5).attr('rx', 2)
-          .style('fill', col).style('fill-opacity', op).append('title').text(titulo);
+          .style('fill', col).style('fill-opacity', op);
       });
     } else {
       const L = 22, cs = Math.max(8, Math.min(28, Math.floor((W - L) / 54))), gap = cs > 10 ? 3 : 2, H = 7 * cs + 24;
@@ -318,30 +378,64 @@
       svg.append('g').selectAll('text').data(['L', 'X', 'V']).join('text').attr('x', 0).attr('y', (d, i) => 20 + (i * 2) * cs + cs * 0.7).text((d) => d);
       svg.append('g').selectAll('rect').data(days).join('rect')
         .attr('x', (d) => L + wk(d) * cs).attr('y', (d) => 20 + dw(d) * cs).attr('width', cs - gap).attr('height', cs - gap).attr('rx', Math.min(4, cs / 4))
-        .style('fill', col).style('fill-opacity', op).append('title').text(titulo);
+        .style('fill', col).style('fill-opacity', op);
       ejeX(svg, d3.utcMonth.range(d0, d1), (d) => L + wk(d) * cs, 12, (d) => MES[d.getUTCMonth()], 'start');
     }
     el.replaceChildren(svg.node());
+    const t = tipDe(el);
+    const verDia = (ev) => {
+      const d = ev.target.__data__;
+      if (!(d instanceof Date)) { t.hidden = true; return; }
+      const r = ev.target.getBoundingClientRect(), b = el.getBoundingClientRect();
+      const lista = (acts.get(+d) || []).map((a) => [P.colOf(a.deporte), a.nombre, `${P.f1(a.horas)} h`]);
+      tipVer(t, el, r.left - b.left + r.width / 2, r.top - b.top, titulo(d), lista.length ? lista : [[null, d > today ? 'Por llegar' : 'Descanso', null]]);
+    };
+    svg.on('pointerdown pointermove', verDia).on('pointerleave', (ev) => { if (ev.pointerType === 'mouse') t.hidden = true; });
   });
 
   // ---------- Tablas y listas ----------
+  const fDur = (d) => d < 60 ? d + ' s' : d < 3600 ? (d / 60) + ' min' : P.LOC.format(',.1~f')(d / 3600) + ' h';
+  const fT = (s) => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), ss = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`; };
+
   dash.draw('recientes', (tb) => {
     const A = dash.data('actividades');
     tb.replaceChildren();
     if (A.status !== 'ok') return;
     if (!A.data.length) return filaVacia(tb, 9, 'Sin actividades esta temporada.');
+    const T = dash.data('tss').data;
     const rows = [...A.data].sort((a, b) => String(b.fecha).localeCompare(String(a.fecha))).slice(0, 12);
     for (const r of rows) {
       const tr = document.createElement('tr'); tr.dataset.key = r.id;
-      const cells = [[P.fDia(P.parse(r.fecha)), 'd'], [r.nombre, 'nm'], [P.dep(r.deporte), 'hm'], [P.f1(r.km), 'n'], [P.fInt(r.desnivel_m), 'n'], [P.f2(r.horas), 'n hm'], [r.fc == null ? '' : P.fInt(r.fc), 'n hm'], [r.w == null ? '' : P.fInt(r.w), 'n hm'], [r.esfuerzo == null ? '' : P.fInt(r.esfuerzo), 'n hm']];
+      const ts = T?.porId?.get(r.id) || {};
+      const cells = [[P.fDia(P.parse(r.fecha)), 'd'], [r.nombre, 'nm'], [P.dep(r.deporte), 'hm'], [P.f1(r.km), 'n'], [P.fInt(r.desnivel_m), 'n'], [P.f2(r.horas), 'n hm'], [r.np == null ? '' : P.fInt(r.np), 'n hm'], [ts.if == null ? '' : P.f2(ts.if), 'n hm'], [ts.tss == null ? '' : P.fInt(ts.tss), 'n']];
       for (const [t, c] of cells) {
         const td = document.createElement('td'); if (c) td.className = c;
         if (c === 'nm') { const d = document.createElement('span'); d.className = 'pe-dot'; d.style.background = P.colOf(r.deporte); td.append(d); td.title = `${t} · ${P.dep(r.deporte)}`; }
         td.append(t); tr.append(td);
       }
+      P.filaActiva(tr, () => P.fichaActividad(r));
       tb.append(tr);
     }
   });
+
+  // Ficha de una actividad: métricas de potencia, carga y enlace a Strava.
+  P.fichaActividad = (r) => {
+    const ts = dash.data('tss').data?.porId?.get(r.id) || {};
+    const det = (dash.data('detalles').data || []).find((d) => d.id === r.id);
+    const kg = Number(dash.data('perfil').data?.[0]?.peso_kg) || null;
+    const datos = [['Distancia', `${P.f1(r.km)} km`], ['Desnivel', `${P.fInt(r.desnivel_m)} m`], ['Tiempo en movimiento', fT(r.horas * 3600)],
+      ['Velocidad media', r.vel_kmh ? `${P.f1(r.vel_kmh)} km/h` : null], ['Potencia normalizada (NP)', r.np ? `${r.np} W${kg ? ` · ${P.f2(r.np / kg)} W/kg` : ''}` : null],
+      ['Potencia media', r.w ? `${r.w} W` : null], ['Intensidad (IF)', ts.if != null ? P.f2(ts.if) : null],
+      ['Variabilidad (VI)', r.np && r.w ? P.f2(r.np / r.w) : null], ['Carga (TSS)', ts.tss != null ? `${ts.tss}${ts.fuente === 'potencia' ? '' : ts.fuente === 'pulso' ? ' (por pulso)' : ' (estimada)'}` : null],
+      ['Pulso medio', r.fc ? `${r.fc} ppm` : null], ['Esfuerzo relativo', r.esfuerzo != null ? P.fInt(r.esfuerzo) : null],
+      ['Desacoplamiento Pw:HR', det?.dec != null ? `${P.f1(det.dec)} %` : null]];
+    const bloques = [];
+    if (det?.curva) {
+      const p = P.nodo('p', 'pe-s', 'Mejores potencias: ' + [5, 60, 300, 1200, 3600].filter((d) => det.curva[d]).map((d) => `${fDur(d)} ${det.curva[d]} W`).join(' · '));
+      bloques.push(p);
+    }
+    P.ficha({titulo: r.nombre, sub: `${P.dep(r.deporte)} · ${P.fFecha(P.parse(r.fecha))} ${r.fecha.slice(0, 4)} · ${r.fecha.slice(11, 16)}`, datos, bloques, enlaces: [P.enlaceStrava(r.id)]});
+  };
 
   const lista = (el, items) => {
     const max = d3.max(items, (g) => g.km) || 1;
@@ -406,9 +500,10 @@
       .attr('x', (r) => x(r.anio)).attr('width', x.bandwidth()).attr('y', (r) => yS(r[m])).attr('height', (r) => yS(0) - yS(r[m])).attr('rx', 3)
       .style('fill', (r) => r.anio === sel ? c : 'var(--ref)').style('fill-opacity', (r) => r.anio === sel ? 1 : 0.45);
     svg.append('line').attr('x1', mg.l).attr('x2', W - mg.r).attr('y1', yS(0) + 0.5).attr('y2', yS(0) + 0.5).attr('class', 'base');
-    const small = x.bandwidth() < 30;
-    svg.append('g').selectAll('text').data(rows).join('text').attr('class', (r) => 'halo' + (r.anio === sel ? ' lbl' : '')).attr('x', (r) => x(r.anio) + x.bandwidth() / 2)
-      .attr('y', (r) => yS(Math.max(r[m], r[m + '_proy'] || 0)) - 7).attr('text-anchor', 'middle').text((r) => small && r.anio !== sel ? '' : corto(r[m]));
+    const small = x.bandwidth() < 30, enMiles = d3.max(rows, (r) => r[m]) >= 10000;
+    const fmt = (v) => (enMiles ? P.LOC.format(',.1~f')(v / 1000) + 'k' : P.fInt(v));
+    svg.append('g').selectAll('text').data(rows.filter((r) => r[m] > 0)).join('text').attr('class', (r) => 'halo' + (r.anio === sel ? ' lbl' : '')).attr('x', (r) => x(r.anio) + x.bandwidth() / 2)
+      .attr('y', (r) => yS(Math.max(r[m], r[m + '_proy'] || 0)) - 7).attr('text-anchor', 'middle').text((r) => small && r.anio !== sel ? '' : fmt(r[m]));
     ejeX(svg, rows, (r) => x(r.anio) + x.bandwidth() / 2, H - 6, (r, i) => (small && i % 2 && r.anio !== sel) ? '' : (small ? "'" + String(r.anio).slice(2) : r.anio));
     el.replaceChildren(svg.node());
     const t = tipDe(el);
@@ -452,24 +547,33 @@
   });
 
   // ---------- Forma, potencia y zonas ----------
-  const fDur = (d) => d < 60 ? d + ' s' : d < 3600 ? (d / 60) + ' min' : P.LOC.format(',.1~f')(d / 3600) + ' h';
-  const fT = (s) => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), ss = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`; };
   const ZC = {zfc: ['#8fb8e8', '#3d8fe0', '#f2b33d', '#f07a2e', '#d63a2a'], zw: ['#a9b8c8', '#6aa6e6', '#3fae6f', '#f2c13d', '#f07a2e', '#d63a2a', '#8e1f3f']};
   const ZN = {zfc: ['Z1 Recuperación', 'Z2 Resistencia', 'Z3 Tempo', 'Z4 Umbral', 'Z5 Anaeróbico'], zw: ['Z1 Recuperación', 'Z2 Resistencia', 'Z3 Tempo', 'Z4 Umbral', 'Z5 VO2máx', 'Z6 Anaeróbico', 'Z7 Neuromuscular']};
 
   dash.draw('forma_tiles', (el) => {
-    const C = dash.data('carga');
+    const H = dash.data('hoy').data;
     el.replaceChildren();
-    if (C.status !== 'ok' || !C.data?.length) { el.textContent = '—'; return; }
-    const h = C.data[C.data.length - 1], antes = C.data[Math.max(0, C.data.length - 29)];
-    const estado = h.frescura > 5 ? ['Fresco', 'pe-ok'] : h.frescura >= -10 ? ['Equilibrado', ''] : h.frescura >= -30 ? ['Zona productiva', 'pe-ok'] : ['Riesgo de sobrecarga', 'pe-bad'];
-    const dF = h.forma - antes.forma;
-    el.append(stat('Forma', P.fInt(h.forma), '', `${dF >= 0 ? '▲ +' : '▼ −'}${P.fInt(Math.abs(dF))} en 4 sem.`, dF >= 0 ? 'pe-ok' : 'pe-warn'),
-      stat('Fatiga', P.fInt(h.fatiga), '', 'media de 7 días'),
-      stat('Frescura', (h.frescura > 0 ? '+' : '') + P.fInt(h.frescura), '', estado[0], estado[1]));
+    if (!H) { el.textContent = '—'; return; }
+    const cls = {ok: 'pe-ok', warn: 'pe-warn', bad: 'pe-bad', '': ''};
+    el.append(stat('Forma', P.fInt(H.forma), '', `${H.rampa >= 0 ? '▲ +' : '▼ −'}${P.f1(Math.abs(H.rampa))} por semana`, H.rampa > 8 ? 'pe-bad' : H.rampa >= 0 ? 'pe-ok' : 'pe-warn'),
+      stat('Fatiga', P.fInt(H.fatiga), '', 'media de 7 días'),
+      stat('Frescura', (H.frescura > 0 ? '+' : '') + P.fInt(H.frescura), '', H.estado[0], cls[H.estado[1]]));
     el.children[0].style.boxShadow = 'inset 3px 0 0 var(--c-forma)';
     el.children[1].style.boxShadow = 'inset 3px 0 0 var(--c-fatiga)';
     el.children[2].style.boxShadow = 'inset 3px 0 0 var(--ref)';
+  });
+
+  dash.draw('alertas', (el) => {
+    const H = dash.data('hoy').data;
+    el.replaceChildren();
+    el.hidden = !H || !H.alertas.length;
+    if (el.hidden) return;
+    for (const [nivel, txt] of H.alertas) el.append(P.nodo('p', `pe-alerta pe-alerta-${nivel}`, txt));
+  });
+
+  dash.draw('forma_nota', (el) => {
+    const T = dash.data('tss').data;
+    el.textContent = T ? `Carga diaria en TSS con tu potencia y el FTP de cada época. Sin potenciómetro se usa el esfuerzo relativo de Strava (×${P.f2(T.k)}, calibrado con tus salidas que tienen ambos datos).` : '';
   });
 
   dash.draw('forma', (el) => {
@@ -508,26 +612,31 @@
     const C = dash.data('curva');
     el.replaceChildren();
     if (C.status !== 'ok' || !C.data) return;
+    const y = P.year();
     for (const d of [5, 60, 300, 1200, 3600]) {
       const r = C.data.find((x) => x.d === d) || {};
-      el.append(r.temporada ? stat(fDur(d), P.fInt(r.temporada), 'W', `${r.wkg ? P.f2(r.wkg) + ' W/kg · ' : ''}${P.fFecha(P.parse(r.t_fecha))}`) : stat(fDur(d), '—', '', 'Sin datos'));
+      if (!r.temporada) { el.append(stat(fDur(d), '—', '', 'Sin datos')); continue; }
+      const dif = r.anterior ? Math.round((r.temporada / r.anterior - 1) * 100) : null;
+      el.append(stat(fDur(d), P.fInt(r.temporada), 'W', `${r.wkg ? P.f2(r.wkg) + ' W/kg' : P.fFecha(P.parse(r.t_fecha))}${dif != null ? ` · ${dif >= 0 ? '+' : '−'}${Math.abs(dif)} % vs ${y - 1}` : ''}`, dif == null ? '' : dif >= 0 ? 'pe-ok' : 'pe-warn'));
     }
   });
 
   dash.draw('curva', (el) => {
     const C = dash.data('curva');
-    if (C.status !== 'ok' || !C.data || !C.data.some((r) => r.temporada || r.reciente)) return nada(el, 'Aún no hay datos de potencia de esta temporada.');
+    if (C.status !== 'ok' || !C.data || !C.data.some((r) => r.temporada || r.reciente || r.anterior)) return nada(el, `No hay datos de potencia segundo a segundo de ${P.year()}: solo se descargan desde el 1 de enero de la temporada anterior.`);
     const rows = C.data, W = el.clientWidth, H = alto(el, 220), mg = {t: 14, r: 14, b: 24, l: 40};
     const x = d3.scalePoint(rows.map((r) => r.d), [mg.l, W - mg.r]);
-    const yS = d3.scaleLinear([0, d3.max(rows, (r) => Math.max(r.temporada || 0, r.reciente || 0)) || 1], [H - mg.b, mg.t]).nice();
-    const svg = svgDe(W, H, 'Curva de potencia de la temporada y de las últimas 6 semanas');
+    const yS = d3.scaleLinear([0, d3.max(rows, (r) => Math.max(r.temporada || 0, r.reciente || 0, r.anterior || 0)) || 1], [H - mg.b, mg.t]).nice();
+    const y = P.year();
+    const svg = svgDe(W, H, `Curva de potencia de ${y} frente a ${y - 1}`);
     rejilla(svg, yS, yS.ticks(H < 200 ? 3 : 4), mg.l, W - mg.r, (d) => d);
     const tp = rows.filter((r) => r.temporada);
-    svg.append('path').attr('d', d3.area().x((r) => x(r.d)).y0(yS(0)).y1((r) => yS(r.temporada)).curve(d3.curveMonotoneX)(tp)).style('fill', degradado(svg, nuevoId('gc'), 'var(--accent)', 0.26));
-    for (const [k, c] of [['reciente', 'var(--c-reciente)'], ['temporada', 'var(--accent)']]) {
+    if (tp.length) svg.append('path').attr('d', d3.area().x((r) => x(r.d)).y0(yS(0)).y1((r) => yS(r.temporada)).curve(d3.curveMonotoneX)(tp)).style('fill', degradado(svg, nuevoId('gc'), 'var(--accent)', 0.26));
+    for (const [k, c, w, dash0] of [['anterior', 'var(--ref)', 1.75, null], ['reciente', 'var(--c-reciente)', 2, '5 4'], ['temporada', 'var(--accent)', 2.5, null]]) {
       const pts = rows.filter((r) => r[k]);
-      svg.append('path').attr('d', d3.line().x((r) => x(r.d)).y((r) => yS(r[k])).curve(d3.curveMonotoneX)(pts)).style('fill', 'none').style('stroke', c).style('stroke-width', k === 'temporada' ? 2.5 : 2).style('stroke-dasharray', k === 'reciente' ? '5 4' : null);
-      svg.append('g').selectAll('circle').data(pts).join('circle').attr('cx', (r) => x(r.d)).attr('cy', (r) => yS(r[k])).attr('r', 3).style('fill', c).style('stroke', 'var(--panel)').style('stroke-width', 1.5);
+      if (!pts.length) continue;
+      svg.append('path').attr('d', d3.line().x((r) => x(r.d)).y((r) => yS(r[k])).curve(d3.curveMonotoneX)(pts)).style('fill', 'none').style('stroke', c).style('stroke-width', w).style('stroke-dasharray', dash0).style('stroke-opacity', k === 'anterior' ? 0.8 : 1);
+      if (k !== 'anterior') svg.append('g').selectAll('circle').data(pts).join('circle').attr('cx', (r) => x(r.d)).attr('cy', (r) => yS(r[k])).attr('r', 3).style('fill', c).style('stroke', 'var(--panel)').style('stroke-width', 1.5);
     }
     svg.append('line').attr('x1', mg.l).attr('x2', W - mg.r).attr('y1', yS(0) + 0.5).attr('y2', yS(0) + 0.5).attr('class', 'base');
     const step = W < 520 ? 3 : 1;
@@ -538,14 +647,55 @@
     interactivo(svg, t, (px) => {
       const r = rows[Math.max(0, Math.min(rows.length - 1, Math.round((px - mg.l) / x.step())))];
       svg.select('.guide').attr('x1', x(r.d)).attr('x2', x(r.d)).attr('opacity', 1);
-      tipVer(t, el, px, mg.t, fDur(r.d), [['var(--accent)', 'Temporada', r.temporada ? r.temporada + ' W' : '—'], ['var(--c-reciente)', '6 semanas', r.reciente ? r.reciente + ' W' : '—']]);
+      const f = [['var(--accent)', String(y), r.temporada ? r.temporada + ' W' : '—'], ['var(--ref)', String(y - 1), r.anterior ? r.anterior + ' W' : '—']];
+      if (r.en_curso) f.push(['var(--c-reciente)', '6 semanas', r.reciente ? r.reciente + ' W' : '—']);
+      tipVer(t, el, px, mg.t, fDur(r.d), f);
     });
   });
 
   dash.draw('curva_nota', (el) => {
-    const C = dash.data('curva');
+    const C = dash.data('curva'), E = dash.data('eftp').data;
     const r = C.status === 'ok' && C.data && C.data[0];
-    el.textContent = r ? `Calculada con ${r.n_temporada} salidas con potencia de la temporada (${r.n_reciente} en las últimas 6 semanas).` : '';
+    el.replaceChildren();
+    if (!r) return;
+    el.append(`Calculada con ${r.n_temporada} salidas con potencia de ${P.year()} y ${r.n_anterior} de ${P.year() - 1}${r.en_curso ? ` (${r.n_reciente} en las últimas 6 semanas)` : ''}.`);
+    if (E && r.en_curso) {
+      const b = P.nodo('b', null, `${E.eftp} W`);
+      const aviso = !E.ftp ? '' : E.dif_pct >= 3 ? ` · está un ${E.dif_pct} % por encima: actualiza el FTP en Strava` : E.dif_pct <= -3 ? ' · por debajo, normal si no has hecho esfuerzos máximos últimamente' : ' · coincide';
+      el.append(' FTP estimado con tus últimas semanas: ', b, E.ftp ? ` (en Strava tienes ${E.ftp} W${aviso}).` : '.');
+    }
+  });
+
+  dash.draw('eftp', (el) => { const E = dash.data('eftp').data; el.textContent = E ? `${E.eftp} W` : '—'; });
+
+  // Resistencia aeróbica: desacoplamiento de cada salida larga a lo largo de la temporada.
+  dash.draw('resistencia', (el) => {
+    const R = dash.data('resistencia').data || [];
+    if (!R.length) return nada(el, 'Aún no hay salidas de 1 h o más con potencia y pulso esta temporada.');
+    const rows = R.map((r) => ({...r, d: P.parse(r.fecha)}));
+    const W = el.clientWidth, H = alto(el, 200), mg = {t: 12, r: 10, b: 24, l: 36};
+    const y = P.year(), x = d3.scaleUtc([new Date(Date.UTC(y, 0, 1)), new Date(Date.UTC(y + 1, 0, 1))], [mg.l, W - mg.r]);
+    const yS = d3.scaleLinear([Math.min(-2, d3.min(rows, (r) => r.dec)), Math.max(12, d3.max(rows, (r) => r.dec))], [H - mg.b, mg.t]).nice();
+    const svg = svgDe(W, H, 'Desacoplamiento aeróbico de las salidas largas');
+    rejilla(svg, yS, yS.ticks(4), mg.l, W - mg.r, (d) => d + ' %');
+    svg.append('rect').attr('x', mg.l).attr('width', W - mg.l - mg.r).attr('y', yS(5)).attr('height', Math.max(0, yS(Math.max(yS.domain()[0], -100)) - yS(5))).style('fill', 'var(--ok)').style('fill-opacity', 0.07);
+    svg.append('line').attr('x1', mg.l).attr('x2', W - mg.r).attr('y1', yS(5)).attr('y2', yS(5)).style('stroke', 'var(--ok)').style('stroke-dasharray', '4 4');
+    svg.append('text').attr('class', 'halo').attr('x', W - mg.r).attr('y', yS(5) - 5).attr('text-anchor', 'end').text('5 %: buena base');
+    svg.append('g').selectAll('circle').data(rows).join('circle').attr('cx', (r) => x(r.d)).attr('cy', (r) => yS(r.dec)).attr('r', (r) => 2.5 + Math.min(4, r.horas / 1.5))
+      .style('fill', (r) => (r.dec <= 5 ? 'var(--ok)' : r.dec <= 10 ? 'var(--warn)' : 'var(--bad)')).style('fill-opacity', 0.75);
+    ejeX(svg, d3.utcMonth.range(x.domain()[0], x.domain()[1]).filter((d, i) => W >= 560 || i % 2 === 0), (d) => x(d) + 2, H - 6, (d) => MES[d.getUTCMonth()], 'start');
+    el.replaceChildren(svg.node());
+    const t = tipDe(el);
+    interactivo(svg, t, (px) => {
+      const r = rows.reduce((b, q) => (Math.abs(x(q.d) - px) < Math.abs(x(b.d) - px) ? q : b), rows[0]);
+      tipVer(t, el, x(r.d), mg.t, r.nombre, [[null, P.fFecha(r.d), `${P.f1(r.horas)} h`], [null, 'Desacoplamiento', `${P.f1(r.dec)} %`], [null, 'NP', r.np ? `${r.np} W` : '—']]);
+    });
+  });
+
+  dash.draw('resistencia_nota', (el) => {
+    const R = dash.data('resistencia').data || [];
+    const ult = R.slice(-8).map((r) => r.dec);
+    el.textContent = ult.length ? `Mediana de tus últimas ${ult.length} salidas largas: ${P.f1(d3.median(ult))} %. Si el pulso sube menos de un 5 % para la misma potencia en la segunda mitad, tu base aeróbica aguanta el ritmo; es clave para una carrera de 10–12 h.` : '';
   });
 
   dash.draw('zonas', (el) => {
@@ -583,8 +733,9 @@
     if (Z.status !== 'ok' || !Z.data) { el.textContent = ''; return; }
     const tot = Array.from({length: ZC[k].length}, (_, i) => d3.sum(Z.data, (r) => r[k][i] || 0)), all = d3.sum(tot);
     if (!all) { el.textContent = ''; return; }
-    const baja = (tot[0] + tot[1]) / all, alta = d3.sum(tot.slice(3)) / all;
-    el.textContent = `En estas 12 semanas: ${P.fInt(baja * 100)} % del tiempo en Z1–Z2 y ${P.fInt(alta * 100)} % en Z4 o más (${P.fInt(all)} h con ${k === 'zw' ? 'potencia' : 'pulso'}).`;
+    const baja = (tot[0] + tot[1]) / all, media = (tot[2] || 0) / all, alta = d3.sum(tot.slice(3)) / all;
+    const tipo = baja >= 0.75 && alta >= media ? 'polarizado' : media > 0.25 ? 'mucho tiempo en tempo (Z3), la «zona gris»' : 'piramidal';
+    el.textContent = `Últimas 12 semanas (${P.fInt(all)} h con ${k === 'zw' ? 'potencia' : 'pulso'}): ${P.fInt(baja * 100)} % suave (Z1–Z2), ${P.fInt(media * 100)} % medio (Z3) y ${P.fInt(alta * 100)} % intenso (Z4+). Reparto ${tipo}.`;
   });
 
   dash.draw('logros', (tb) => {
@@ -601,6 +752,8 @@
       for (const [tx, c] of cells) { const td = document.createElement('td'); if (c) td.className = c; td.textContent = tx; tr.append(td); }
       const td = document.createElement('td'); td.append(badge); tr.append(td);
       tr.title = r.actividad_nombre;
+      const act = (dash.data('todas').data || []).find((a) => a.id === r.actividad);
+      if (act) P.filaActiva(tr, () => P.fichaActividad(act));
       tr.hidden = i >= 12 && !P.logrosTodos;
       tb.append(tr);
     });
@@ -611,7 +764,7 @@
   const fCat = (c) => c.categoria != null ? `${c.categoria}º ${c.cat_nombre || ''}`.trim() : '';
 
   dash.draw('carreras_tiles', (el) => {
-    const T = dash.data('carreras_temp'), A = dash.data('carreras');
+    const T = dash.data('carreras_temp'), A = dash.data('carreras_grp');
     el.replaceChildren();
     if (T.status !== 'ok' || !T.data) { el.textContent = '—'; return; }
     const y = P.year(), rs = T.data, ant = (A.data || []).filter((c) => c.fecha.startsWith(String(y - 1)));
@@ -633,7 +786,7 @@
   });
 
   dash.draw('carreras_graf', (el) => {
-    const A = dash.data('carreras');
+    const A = dash.data('carreras_grp');
     if (A.status !== 'ok' || !A.data) return nada(el, '—');
     const rs = A.data.filter(conPuesto).map((c) => ({...c, d: P.parse(c.fecha)})).sort((a, b) => a.d - b.d);
     if (!rs.length) return nada(el, 'Aún no hay puestos anotados en tus carreras.');
@@ -665,7 +818,53 @@
       f.push([null, `${P.fFecha(c.d)} ${c.d.getUTCFullYear()}`, `${P.f1(c.km)} km`]);
       tipVer(t, el, x(c.d), mg.t, c.nombre, f);
     });
+    svg.on('click.ficha', (ev) => {
+      const [px] = d3.pointer(ev);
+      const c = rs.reduce((b, r) => Math.abs(x(r.d) - px) < Math.abs(x(b.d) - px) ? r : b, rs[0]);
+      if (Math.abs(x(c.d) - px) <= 12) P.fichaCarrera(c);
+    });
   });
+
+  const fPuesto = (n, tot) => (n == null ? null : `${n}º${tot ? ` de ${tot}` : ''}`);
+  // Ficha de una carrera (o vuelta por etapas): datos, clima y comparación con sus ediciones anteriores.
+  P.fichaCarrera = (c) => {
+    const grupos = dash.data('carreras_grp').data || [];
+    const kg = Number(dash.data('perfil').data?.[0]?.peso_kg) || null;
+    const C = dash.data('carga_total').data || [];
+    const porFecha = new Map(C.map((r) => [r.fecha, r]));
+    const cl = c.clima;
+    const datos = [['General', fPuesto(c.general, c.general_total) || (c.dnf ? 'No terminada' : null)], ['Categoría', c.categoria != null ? `${fPuesto(c.categoria, c.categoria_total)} ${c.cat_nombre || ''}` : null],
+      ['Tiempo', c.tiempo_s ? fT(c.tiempo_s) : null], ['Distancia', `${P.f1(c.km)} km`], ['Desnivel', `${P.fInt(c.desnivel_m)} m`],
+      ['Potencia normalizada', c.np ? `${c.np} W${kg ? ` · ${P.f2(c.np / kg)} W/kg` : ''}` : null], ['Intensidad (IF)', c.if != null ? P.f2(c.if) : null],
+      ['Carga (TSS)', c.tss != null ? P.fInt(c.tss) : null], ['Pulso medio', c.fc ? `${c.fc} ppm` : null],
+      ['Forma y frescura ese día', porFecha.get(c.fecha.slice(0, 10)) ? `${Math.round(porFecha.get(c.fecha.slice(0, 10)).forma)} · ${Math.round(porFecha.get(c.fecha.slice(0, 10)).frescura)}` : null],
+      ['Clima', cl ? `${P.f1(cl.temp)} °C (${P.f1(cl.temp_min)}–${P.f1(cl.temp_max)})${cl.lluvia_mm ? ` · ${P.f1(cl.lluvia_mm)} mm de lluvia` : ''}${cl.viento_kmh ? ` · viento ${P.fInt(cl.viento_kmh)} km/h` : ''}` : null]];
+    const bloques = [];
+    if (c.etapas) {
+      const tb = P.nodo('table', 'pe-t pe-t-mini'), th = P.nodo('tr');
+      for (const h of ['Etapa', 'Km', 'Tiempo', 'General']) th.append(P.nodo('th', h === 'Etapa' ? '' : 'n', h));
+      tb.append(th);
+      c.etapas.forEach((e, i) => { const tr = P.nodo('tr'); tr.append(P.nodo('td', null, `${i + 1}. ${P.fFecha(P.parse(e.fecha))}`), P.nodo('td', 'n', P.f1(e.km)), P.nodo('td', 'n', e.tiempo_s ? fT(e.tiempo_s) : ''), P.nodo('td', 'n', fPuesto(e.general) || '—')); tb.append(tr); });
+      bloques.push(P.nodo('h3', 'pe-h3', 'Etapas'), tb);
+    }
+    const eds = P.ediciones(c.nombre, c.fecha, grupos);
+    if (eds.length) {
+      const tb = P.nodo('table', 'pe-t pe-t-mini'), th = P.nodo('tr');
+      for (const h of ['Año', 'Tiempo', 'General', 'NP', 'Forma']) th.append(P.nodo('th', h === 'Año' ? '' : 'n', h));
+      tb.append(th);
+      for (const e of [c, ...eds]) {
+        const f = porFecha.get(e.fecha.slice(0, 10)), tr = P.nodo('tr', e === c ? 'pe-actual' : '');
+        tr.append(P.nodo('td', null, e.fecha.slice(0, 4)), P.nodo('td', 'n', e.tiempo_s ? fT(e.tiempo_s) : '—'), P.nodo('td', 'n', e.dnf ? 'DNF' : fPuesto(e.general) || '—'),
+          P.nodo('td', 'n', e.np ? `${e.np} W` : '—'), P.nodo('td', 'n', f ? P.fInt(f.forma) : '—'));
+        tb.append(tr);
+      }
+      bloques.push(P.nodo('h3', 'pe-h3', 'Año a año'), tb);
+    }
+    if (c.desc) bloques.push(P.nodo('p', 'pe-s pe-notas', c.desc));
+    const ids = c.etapas ? c.etapas.map((e) => e.id) : [c.id];
+    P.ficha({titulo: c.nombre, sub: `${P.dep(c.deporte)} · ${P.fFecha(P.parse(c.fecha))} ${c.fecha.slice(0, 4)}${c.etapas ? ` · ${c.etapas.length} etapas` : ''}`,
+      datos, bloques, enlaces: ids.map((id, i) => P.enlaceStrava(id, ids.length > 1 ? `Etapa ${i + 1} en Strava` : 'Ver en Strava'))});
+  };
 
   dash.draw('carreras_tabla', (tb) => {
     const T = dash.data('carreras_temp');
@@ -677,12 +876,13 @@
       const cells = [[P.fDia(P.parse(c.fecha)), 'd'], [c.nombre, 'nm'], [P.f1(c.km), 'n hm'], [P.fInt(c.desnivel_m), 'n hm'], [c.tiempo_s ? fT(c.tiempo_s) : '', 'n']];
       for (const [tx, cl] of cells) { const td = document.createElement('td'); if (cl) td.className = cl; td.textContent = tx; tr.append(td); }
       const g = document.createElement('td'); g.className = 'n';
-      if (c.general != null) { const s = document.createElement('span'); s.className = 'pe-pos'; s.textContent = `${c.general}º`; g.append(s); }
+      if (c.general != null) { const s = document.createElement('span'); s.className = 'pe-pos'; s.textContent = `${c.general}º`; g.append(s); if (c.general_total) g.append(P.nodo('small', 'pe-tot', `/${c.general_total}`)); }
       else g.textContent = c.dnf ? 'DNF' : '—';
       const k = document.createElement('td');
       if (c.categoria != null) { const b = document.createElement('span'); b.className = 'pe-badge' + (c.categoria <= 3 ? ' kom' : ''); b.textContent = fCat(c); k.append(b); }
       tr.append(g, k);
-      if (c.notas) tr.title = c.notas;
+      if (c.etapas) tr.querySelector('.nm').append(P.nodo('small', 'pe-tot', ` · ${c.etapas.length} etapas`));
+      P.filaActiva(tr, () => P.fichaCarrera(c));
       tb.append(tr);
     }
   });
