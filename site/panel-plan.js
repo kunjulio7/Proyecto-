@@ -272,7 +272,7 @@
       }
       return {A, hoy, dispo, horasDispo: dispo.reduce((a, x) => a + x, 0), objetivo: c.objetivo, limitado,
         semana: {...s0, hecho: Math.round(hecho), dias, ajuste: ajuste && {previsto: ajuste.previsto, nuevo: ajuste.nuevo}},
-        semanas: out.map(({sesiones, ...s}) => ({...s, largo: Math.max(0, ...sesiones.map((d) => (d.tipo === 'carrera' ? 0 : d.h))), claves: sesiones.filter((d) => !['descanso', 'z2', 'recup'].includes(d.tipo)).map((d) => d.tipo)})),
+        semanas: out.map((s) => ({...s, largo: Math.max(0, ...s.sesiones.map((d) => (d.tipo === 'carrera' ? 0 : d.h))), claves: s.sesiones.filter((d) => !['descanso', 'z2', 'recup'].includes(d.tipo)).map((d) => d.tipo)})),
         historia, bloques, escenarios, llegada: llegada ? {ctl: llegada.ctl, tsb: llegada.tsb} : {ctl: Math.round(c.hoy.ctl), tsb: Math.round(c.hoy.tsb)}};
     }
   });
@@ -309,14 +309,20 @@
 
   dash.draw('plan_sub', (el) => {
     const p = plan();
-    el.textContent = p ? `Generado con tu forma, tu FTP y ${P.f1(p.horasDispo).replace(',0', '')} h por semana hasta la ${p.A.nombre}. Se recalcula con cada actualización.` : '';
+    el.replaceChildren();
+    if (!p) return;
+    el.append(`Generado con tu forma, tu FTP y ${P.f1(p.horasDispo).replace(',0', '')} h por semana hasta la ${p.A.nombre}. Se recalcula con cada actualización de Strava según lo que haces. `);
+    const rv = dash.data('revision').data?.[0]?.fecha;
+    const dias = rv ? P.difDias(rv, dash.hoyLocal()) : null;
+    el.append(P.nodo('span', dias == null || dias > 8 ? 'pe-warn' : '', rv ? `Última revisión semanal: ${FECHA_LARGA(rv)}${dias === 0 ? ' (hoy)' : dias === 1 ? ' (ayer)' : ` (hace ${dias} días)`}.` : 'Primera revisión semanal: el lunes a las 7:52.'));
   });
 
   dash.draw('plan', (el) => {
     const p = plan();
     if (!p) return vacio(el, 'El plan aparece cuando hay una carrera con prioridad A en el calendario (secreto PANEL_CARRERAS).');
     el.replaceChildren();
-    if ((P.metrics.plan || 'semana') === 'semana') semana(el, p); else largo(el, p);
+    const m = P.metrics.plan || 'semana';
+    if (m === 'semana') semana(el, p); else if (m === 'meses') meses(el, p); else largo(el, p);
   });
 
   function semana(el, p) {
@@ -398,6 +404,62 @@
       bl.append(h);
     }
     el.append(P.nodo('h3', 'pe-h3', 'Bloques'), bl);
+  }
+
+  // Por meses: las semanas de cada mes (una semana es del mes en el que cae su jueves).
+  const MESES_N = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+  const mesDe = (lunes) => addDias(lunes, 3).slice(0, 7);
+  const sesionesDe = (p, s, i) => (i === 0 ? p.semana.dias.map((d) => ({...d, ...(d.nuevo ? {tipo: d.nuevo.tipo, h: d.nuevo.h, tss: d.nuevo.tss} : {})})) : s.sesiones);
+  const fichaSemana = (p, s, i) => {
+    const datos = sesionesDe(p, s, i).map((d) => {
+      const t = TIPOS[d.tipo], dd = P.parse(d.fecha);
+      const txt = [d.carrera ? d.carrera.nombre : t.n, d.h ? fH(d.h) : null, d.tss ? `${d.tss} TSS` : null, d.tipo !== 'carrera' ? vatios(d.tipo) : null].filter(Boolean).join(' · ');
+      return [`${DIAS[(dd.getUTCDay() + 6) % 7].slice(0, 3)} ${dd.getUTCDate()}`, txt + (d.estado ? ` — ${ESTADO[d.estado][0].toLowerCase()}` : '') + (d.ajustado ? ' (ajustado en la revisión)' : '')];
+    });
+    P.ficha({titulo: `Semana del ${P.fFecha(P.parse(s.lunes))}`, sub: `${s.fase} · ${tipoSemana(s)} · ${fH(s.h)} · ${P.fInt(s.tss)} TSS${s.ctl ? ` · forma prevista al final: ${s.ctl}` : ''}`,
+      datos, bloques: [P.nodo('p', 'pe-s', FOCO[s.tipo === 'descarga' ? 'Descarga' : s.fase] || '')]});
+  };
+  function meses(el, p) {
+    const grupos = [];
+    p.semanas.forEach((s, i) => { const k = mesDe(s.lunes); let g = grupos[grupos.length - 1]; if (!g || g.mes !== k) grupos.push(g = {mes: k, semanas: []}); g.semanas.push({s, i}); });
+    let sel = P.metrics.planMes;
+    if (!grupos.some((g) => g.mes === sel)) sel = grupos[0].mes;
+    const chips = P.nodo('div', 'pe-tabs pe-plan-meses');
+    chips.setAttribute('role', 'group'); chips.setAttribute('aria-label', 'Mes');
+    for (const g of grupos) {
+      const b = P.nodo('button', null, `${MESES_N[+g.mes.slice(5) - 1].slice(0, 3)}${g.mes.slice(0, 4) !== p.hoy.slice(0, 4) ? ' ' + g.mes.slice(2, 4) : ''}`);
+      b.type = 'button'; b.setAttribute('aria-pressed', String(g.mes === sel));
+      b.addEventListener('click', () => { P.metrics.planMes = g.mes; dash.draw('plan'); });
+      chips.append(b);
+    }
+    el.append(chips);
+    const g = grupos.find((x) => x.mes === sel);
+    const h = g.semanas.reduce((a, x) => a + x.s.h, 0), tss = g.semanas.reduce((a, x) => a + x.s.tss, 0);
+    const fases = [...new Set(g.semanas.map((x) => x.s.fase))].join(' → ').toLowerCase();
+    const carreras = g.semanas.flatMap((x) => x.s.carreras).map((c) => c.nombre);
+    el.append(P.nodo('p', 'pe-s pe-plan-foco', `${MESES_N[+sel.slice(5) - 1]} ${sel.slice(0, 4)}: ${g.semanas.length} semanas · ${P.fInt(h)} h · ${P.fInt(tss)} TSS · fase ${fases}${carreras.length ? ` · carreras: ${carreras.join(', ')}` : ''}.`));
+    const lista = P.nodo('div', 'pe-plan-sems');
+    for (const {s, i} of g.semanas) {
+      const c = P.nodo('div', `pe-plan-sem pe-fila${i === 0 ? ' pe-plan-hoy' : ''}`);
+      c.style.boxShadow = `inset 3px 0 0 ${COL_FASE[s.fase]}`;
+      const top = P.nodo('p', 'pe-plan-top');
+      top.append(P.nodo('b', null, `Semana del ${P.fFecha(P.parse(s.lunes))}`), P.nodo('span', 'pe-badge' + (s.tipo === 'carga' ? '' : ' pe-badge-b'), `${s.fase} · ${tipoSemana(s).toLowerCase()}`));
+      if (i === 0) top.append(P.nodo('span', 'pe-plan-chip', 'Esta semana'));
+      c.append(top, P.nodo('p', 'pe-plan-l', `${fH(s.h)} · ${P.fInt(s.tss)} TSS · larga ${fH(s.largo)}${s.ctl ? ` · forma ${s.ctl}` : ''}`));
+      const ses = P.nodo('p', 'pe-plan-mini');
+      for (const d of sesionesDe(p, s, i)) {
+        const dd = P.parse(d.fecha), t = TIPOS[d.tipo];
+        const k = P.nodo('span', `pe-plan-ms pe-plan-${d.tipo}`, `${['Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sá', 'Do'][(dd.getUTCDay() + 6) % 7]} ${d.carrera ? d.carrera.nombre.split(' ').slice(0, 2).join(' ') : d.tipo === 'descanso' ? '—' : t.n.replace(/^Rodaje /, '')}`);
+        k.title = `${t.n}${d.h ? ' · ' + fH(d.h) : ''}`;
+        ses.append(k);
+      }
+      c.append(ses);
+      c.tabIndex = 0;
+      c.addEventListener('click', () => fichaSemana(p, s, i));
+      c.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); fichaSemana(p, s, i); } });
+      lista.append(c);
+    }
+    el.append(lista);
   }
 
   function grafico(el, p) {

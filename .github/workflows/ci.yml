@@ -21,3 +21,26 @@ jobs:
       - run: node --test test/*.test.mjs
       # Comprueba que todos los scripts compilan (los tests no cargan actualizar-datos.mjs).
       - run: for f in scripts/*.mjs; do node --check "$f"; done
+
+  # Abre la web con datos inventados en Chromium y WebKit (el motor de Safari), en iPhone y
+  # escritorio, y falla si aparece NaN/undefined, un error de JavaScript o algo se sale de la
+  # pantalla. Las capturas quedan como artefacto de la ejecución para revisarlas antes de fusionar.
+  navegador:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: npm install --no-save --no-package-lock playwright@1.63.0
+      - run: npx playwright install --with-deps chromium webkit
+      - run: node test/e2e/auditar.mjs capturas
+        env:
+          NAVEGADORES: chromium,webkit
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: capturas-panel
+          path: capturas
+          retention-days: 14
