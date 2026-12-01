@@ -65,6 +65,10 @@ Fechas desde las que cambió tu FTP, separadas por comas: `2024-01-01=290, 2025-
 
 Las horas que puedes entrenar cada día, de lunes (`L`) a domingo (`D`): `L=0, M=1.5, X=1.5, J=1.5, V=0, S=5, D=3.5`. También vale un total semanal (`13`), que se reparte como el ejemplo. Sin este secreto se usa ese mismo reparto de 13 h. Un día a 0 es de descanso.
 
+## Ajustes del plan (`plan/ajustes.txt`)
+
+Cambios de sesión por día que el plan respeta, uno por línea: `AAAA-MM-DD | tipo | horas (opcional)`, p. ej. `2026-12-05 | descanso` o `2026-12-03 | umbral | 1.5`. Los escribe Claude en la revisión semanal de los lunes (o cuando se lo pides). El resto de la semana se recalcula alrededor. El archivo es público: solo lleva fechas, tipos y horas, sin motivos.
+
 ## Qué muestra
 
 - **Plan de entrenamiento** generado hacia la carrera A:

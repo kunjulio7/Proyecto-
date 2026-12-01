@@ -144,3 +144,21 @@ test('disponibilidad: PANEL_SEMANA', async () => {
   assert.deepEqual(leerSemana('L=0, M=2, X=1,5, J=1.5, V=1, S=6, D=4'), [0, 2, 1.5, 1.5, 1, 6, 4]);
   assert.equal(leerSemana('15').reduce((a, b) => a + b, 0), 15);
 });
+
+test('plan: respeta los ajustes de la revisión y reajusta el resto', () => {
+  const D = {...base, actividades: historial(), calendario: cal2027};
+  const sin = panel('2026-12-01T07:00:00', D).data('plan').data;
+  const con = panel('2026-12-01T07:00:00', {...D, ajustes: [{fecha: '2026-12-05', tipo: 'descanso', h: 0}, {fecha: '2026-12-03', tipo: 'umbral', h: 1.5}]}).data('plan').data;
+  const sab = con.semana.dias[5], jue = con.semana.dias[3];
+  assert.equal(sab.tipo, 'descanso'); assert.equal(sab.ajustado, true); assert.equal(sab.tss, 0);
+  assert.equal(jue.tipo, 'umbral'); assert.equal(jue.h, 1.5);
+  assert.notEqual(sin.semana.dias[5].tipo, 'descanso');
+  // Sin el sábado, el fondo largo pasa al domingo.
+  assert.equal(con.semana.dias[6].tipo, 'fondo');
+});
+
+test('ajustes: plan/ajustes.txt', async () => {
+  const {leerAjustes} = await import('../scripts/config.mjs');
+  const a = leerAjustes('# comentario\n2026-12-05 | Descanso\n2026-12-03 | sweet spot | 1,5 h\n2026-12-04 | inventado | 1\nmal');
+  assert.deepEqual(a, [{fecha: '2026-12-03', tipo: 'ss', h: 1.5}, {fecha: '2026-12-05', tipo: 'descanso', h: 0}]);
+});
