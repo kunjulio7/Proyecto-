@@ -423,7 +423,18 @@ body.pe-con-ficha{overflow:hidden}
 .pe-plan-ley .pe-sw{margin-left:2px}
 .pe-plan-acts{display:grid;gap:4px;margin-top:4px}
 .pe-plan-bloques{margin-top:6px}
+.pe-plan-meses{flex-wrap:wrap;margin:4px 0 10px}
+.pe-plan-sems{display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
+.pe-plan-sem{border:1px solid var(--line);border-radius:var(--r-sm);padding:10px 12px 10px 14px;background:var(--panel-2);min-width:0;cursor:pointer}
+.pe-plan-sem:hover{border-color:var(--accent)}
+.pe-plan-sem p{margin:0}
+.pe-plan-sem .pe-plan-top{flex-wrap:wrap}
+.pe-plan-mini{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px!important}
+.pe-plan-ms{font-size:12px;line-height:1.2;padding:3px 7px;border-radius:999px;background:var(--panel);border:1px solid var(--line);color:var(--fg);white-space:nowrap}
+.pe-plan-ms.pe-plan-descanso,.pe-plan-ms.pe-plan-recup{color:var(--muted)}
+.pe-plan-ms.pe-plan-carrera{border-color:var(--accent);color:var(--accent-text)}
 @media (min-width:768px){.pe-plan-dias{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (min-width:768px){.pe-plan-sems{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (min-width:1200px){.pe-plan-dias{grid-template-columns:repeat(7,minmax(0,1fr))}.pe-plan-top b{min-width:0;width:100%}.pe-plan-bloques{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}}
 /* Vista Hoy */
 .pe-hoy-sesion{border:1px solid var(--accent);border-radius:var(--r-md);box-shadow:inset 3px 0 0 var(--accent);padding:12px 14px;margin:6px 0 8px;background:var(--panel-2);cursor:pointer}

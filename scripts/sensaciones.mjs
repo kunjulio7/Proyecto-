@@ -5,7 +5,6 @@
 //   piernas  cómo tenías las piernas (10 = frescas, 1 = muertas)
 //   sueño    cómo dormiste la noche anterior (10 = genial); con "h" son horas dormidas
 //   ánimo    ganas / cabeza (10 = a tope)
-import {notas} from './carreras.mjs';
 
 const CLAVES = [
   ['rpe', String.raw`rpe|esfuerzo(?:\s+percibido)?|dureza`],
@@ -19,8 +18,10 @@ const RES = CLAVES.map(([k, re]) => [k, new RegExp(String.raw`(?<![\p{L}\d])(?:$
 const r1 = (x) => Math.round(x * 10) / 10;
 
 export function leerSensaciones(texto = '') {
-  const t = notas(texto);
-  if (!t) return null;
+  // Las notas pueden ir antes o después de los bloques automáticos (Intervals.icu,
+  // ColQuest): se lee todo el texto sin las líneas de esos bloques.
+  const t = String(texto).split(/\r?\n/).filter((l) => !/Intervals\s*icu|ColQuest/iu.test(l) && !/^\s*(?:[-–]|\p{Extended_Pictographic})/u.test(l)).join('\n').slice(0, 1000);
+  if (!t.trim()) return null;
   const out = {};
   for (const [k, re] of RES) {
     re.lastIndex = 0;
