@@ -192,7 +192,7 @@
   #dash-root{padding-left:24px;padding-right:24px}
   .pe-nav{margin:0;padding:0 4px;justify-content:flex-start}
   .pe{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:row dense}
-  .pe>.pe-meta,.pe>.pe-sec,.pe>.pe-foot,#resumen,#objetivos-kpi,#acumulado,#semanal,#calendario,#disciplinas,#mejores,#recientes,#logros,#carreras,#editar-objetivos,#objetivo,#plan,#resistencia-card{grid-column:1/-1}
+  .pe>.pe-meta,.pe>.pe-sec,.pe>.pe-foot,#resumen,#objetivos-kpi,#acumulado,#semanal,#calendario,#disciplinas,#mejores,#recientes,#logros,#carreras,#editar-objetivos,#objetivo,#plan,#hoy,#resistencia-card{grid-column:1/-1}
   .pe-hero{grid-template-columns:minmax(220px,300px) minmax(0,1fr);align-items:center;gap:24px;padding:20px 28px}
   .pe-hero .pe-lede{font-size:19px}
   .pe-tiles{gap:var(--gap)}
@@ -233,7 +233,7 @@
   .pe>*{grid-column:span 12}
   .pe-meta{margin:2px 0 -10px}
   /* Primer pantallazo: medidor alto a la izquierda; objetivos, acumulado y forma a su lado. */
-  #objetivo,#plan{grid-column:span 12}
+  #objetivo,#plan,#hoy{grid-column:span 12}
   #resistencia-card{grid-column:span 12}
   #resumen{grid-column:span 4}
   #objetivos-kpi{grid-column:span 8;grid-template-columns:repeat(4,minmax(0,1fr))}
@@ -419,3 +419,14 @@ body.pe-con-ficha{overflow:hidden}
 .pe-plan-bloques{margin-top:6px}
 @media (min-width:768px){.pe-plan-dias{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (min-width:1200px){.pe-plan-dias{grid-template-columns:repeat(7,minmax(0,1fr))}.pe-plan-top b{min-width:0;width:100%}.pe-plan-bloques{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}}
+/* Vista Hoy */
+.pe-hoy-sesion{border:1px solid var(--accent);border-radius:var(--r-md);box-shadow:inset 3px 0 0 var(--accent);padding:12px 14px;margin:6px 0 8px;background:var(--panel-2);cursor:pointer}
+.pe-hoy-sesion p{margin:4px 0 0}
+.pe-hoy-t{margin:0}
+.pe-hoy-l{font-size:17px;font-weight:600;font-variant-numeric:tabular-nums}
+.pe-hoy-man{margin:0 0 10px}
+.pe-hoy-stats{margin-bottom:8px}
+.pe-hoy .pe-alerta{margin:0 0 6px}
+.pe-plan-chip-b{background:var(--ref);margin-left:6px}
+.pe-plan-esc-base td{font-weight:600}
+@media (min-width:1200px){.pe-hoy{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:28px}.pe-hoy>.pe-eyebrow,.pe-hoy>.pe-hoy-man{grid-column:1}.pe-hoy>.pe-hoy-sesion{grid-column:1}.pe-hoy>.pe-hoy-stats{grid-column:2;grid-row:1/span 3;align-self:start}.pe-hoy>.pe-alerta{grid-column:1/-1}}
