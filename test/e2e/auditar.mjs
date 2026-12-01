@@ -111,7 +111,7 @@ for (const esc of escenarios) {
     for (const m of new Set(r.malos)) nota(esc.nombre, etiqueta, `Texto roto: ${m}`);
     for (const m of r.anchos) nota(esc.nombre, etiqueta, `Desborde: ${m}`);
     if (r.vacios.length && !esc.vacio) nota(esc.nombre, etiqueta, `Bloques vacíos: ${r.vacios.join(', ')}`);
-    if (capturas && !safari) await page.screenshot({path: join(capturas, `${esc.nombre}-${motor}-${v.nombre}.png`), fullPage: true});
+    if (capturas && !safari) await page.screenshot({path: join(capturas, `${esc.nombre}-${motor}-${v.nombre}.png`), fullPage: true, scale: 'css'});
     await ctx.close();
   }
   await browser.close();
