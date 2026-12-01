@@ -69,6 +69,14 @@ Las horas que puedes entrenar cada día, de lunes (`L`) a domingo (`D`): `L=0, M
 
 Cambios de sesión por día que el plan respeta, uno por línea: `AAAA-MM-DD | tipo | horas (opcional)`, p. ej. `2026-12-05 | descanso` o `2026-12-03 | umbral | 1.5`. Los escribe Claude en la revisión semanal de los lunes (o cuando se lo pides). El resto de la semana se recalcula alrededor. El archivo es público: solo lleva fechas, tipos y horas, sin motivos.
 
+## Cómo se adapta el plan cada semana
+
+- **Con cada actualización** (dos veces al día): el plan se recalcula desde tu forma real. Si vas
+  por delante o por detrás, el resto de la semana se reajusta sin pasarte de tus horas.
+- **Cada lunes a las 7:52**: Claude revisa la semana en Strava (lo hecho y tus sensaciones) y
+  escribe los cambios en `plan/ajustes.txt` con la línea `# revisado: AAAA-MM-DD`, aunque no haya
+  cambios. El panel muestra la fecha de la última revisión debajo del título del plan.
+
 ## Sensaciones (descripción de Strava)
 
 Escribe en la descripción de la actividad, en cualquier orden y formato parecido:
