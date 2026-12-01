@@ -11,7 +11,9 @@
   // Colores por disciplina y por métrica como variables CSS: se adaptan solos al tema claro u oscuro.
   const colOf = (s) => { const i = ORDER.indexOf(s); return `var(--cat-${((i < 0 ? ORDER.length : i) % 9) + 1})`; };
   const MC = {km: 'var(--m-km)', desnivel_m: 'var(--m-des)', horas: 'var(--m-h)', actividades: 'var(--m-act)'};
-  const parse = (s) => new Date(String(s).slice(0, 19) + 'Z');
+  // Fechas como UTC. Safari no acepta "AAAA-MM-DDZ", así que a las fechas sin hora se les
+  // añade la medianoche (Chrome las aceptaba igual y el fallo no se veía en el ordenador).
+  const parse = (s) => { const t = String(s).slice(0, 19); return new Date((t.length === 10 ? t + 'T00:00:00' : t) + 'Z'); };
   const fDia = d3.utcFormat('%d/%m');
   const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
   const fFecha = (d) => `${d.getUTCDate()} ${MES[d.getUTCMonth()]}`;
