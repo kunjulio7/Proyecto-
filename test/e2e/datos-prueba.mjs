@@ -1,0 +1,79 @@
+// Datos inventados con la misma forma que publica scripts/actualizar-datos.mjs, para probar
+// la web en un navegador sin Strava ni la contraseña real. Deterministas (semilla fija).
+import {DURACIONES, zonasPotencia} from '../../scripts/analisis.mjs';
+import {leerCalendario, leerFtp, SEMANA_DEFECTO} from '../../scripts/config.mjs';
+import {leerPuesto} from '../../scripts/carreras.mjs';
+
+let semilla = 42;
+const rnd = () => (semilla = (semilla * 16807) % 2147483647) / 2147483647;
+const r2 = (x) => Math.round(x * 100) / 100;
+const dia = (d) => d.toISOString().slice(0, 10);
+
+// `hoy`: AAAA-MM-DD del último día con datos. `vacio`: sin actividades (usuario nuevo).
+export function datosPrueba({hoy = '2026-12-01', anios = 4, vacio = false} = {}) {
+  semilla = 42;
+  const fin = new Date(hoy + 'T00:00:00Z');
+  const ini = new Date(Date.UTC(fin.getUTCFullYear() - anios + 1, 0, 1));
+  const ftp = 290;
+  const acts = [], detalles = [], sens = [], carreras = [], segmentos = [];
+  let n = 1000;
+  for (let d = new Date(ini); d <= fin && !vacio; d.setUTCDate(d.getUTCDate() + 1)) {
+    const dow = (d.getUTCDay() + 6) % 7;
+    if (dow === 0 || dow === 4 || rnd() < 0.12) continue;
+    const largo = dow >= 5;
+    const horas = r2(largo ? 2.5 + rnd() * 3 : 1 + rnd() * 0.8);
+    const iF = largo ? 0.68 + rnd() * 0.08 : 0.7 + rnd() * 0.15;
+    const np = Math.round(ftp * iF), km = r2(horas * (largo ? 24 : 28));
+    const deporte = rnd() < 0.15 ? 'VirtualRide' : rnd() < 0.5 ? 'MountainBikeRide' : 'GravelRide';
+    const id = String(n++), fecha = `${dia(d)}T${largo ? '08' : '18'}:${String(Math.floor(rnd() * 60)).padStart(2, '0')}:00`;
+    acts.push({id, fecha, nombre: largo ? 'Ruta larga' : 'Entreno', deporte, km, desnivel_m: Math.round(km * (deporte === 'VirtualRide' ? 5 : 15)),
+      horas, vel_kmh: r2(km / horas), esfuerzo: Math.round(horas * 100 * iF * iF), np, w: np - 15, fc: Math.round(130 + iF * 25),
+      material: deporte === 'VirtualRide' ? null : 'b1', kudos: Math.floor(rnd() * 20), prs: rnd() < 0.1 ? 1 : 0, rodillo: deporte === 'VirtualRide',
+      carrera: false, tiempo_s: Math.round(horas * 3600 * 1.08), dup: false});
+    if (d >= new Date(fin - 400 * 864e5)) {
+      const curva = {};
+      for (const s of DURACIONES) if (s <= horas * 3600) curva[s] = Math.round(ftp * (1 + 2.2 * Math.exp(-s / 40) + 0.35 * Math.exp(-s / 600)) * (s > 3600 ? 0.95 - (s - 3600) / 80000 : 1) * (0.85 + rnd() * 0.15));
+      const zw = zonasPotencia(ftp).map((_, i) => Math.round(horas * 3600 * [0.2, 0.45, 0.2, 0.08, 0.04, 0.02, 0.01][i]));
+      detalles.push({id, fecha, deporte, curva, zfc: [0.1, 0.5, 0.3, 0.08, 0.02].map((p) => Math.round(p * horas * 3600)), zw, dec: horas >= 1 ? r2(1 + rnd() * 8) : null, v: 2});
+    }
+    if (d >= new Date(fin - 90 * 864e5) && rnd() < 0.6) sens.push({id, fecha, rpe: 3 + Math.floor(rnd() * 6), piernas: 3 + Math.floor(rnd() * 6), ...(rnd() < 0.5 ? {sueno: 5 + Math.floor(rnd() * 4)} : {sueno_h: 6 + Math.floor(rnd() * 3)})});
+    if (acts.at(-1).prs) segmentos.push({segmento: 'Puerto de prueba', segmento_id: '77', tiempo_s: 600 + Math.floor(rnd() * 200), distancia_m: 3200, pendiente: 6.1, pr_rank: 1, kom_rank: null, actividad: id, actividad_nombre: acts.at(-1).nombre, fecha});
+  }
+  // Carreras (Gigante cada junio, una vuelta por etapas, una B).
+  const carrera = (fecha, nombre, horas, desc, extra = {}) => {
+    if (vacio || fecha.slice(0, 10) > hoy) return;
+    const id = String(n++), km = r2(horas * 19), np = Math.round(ftp * 0.72);
+    const a = {id, fecha, nombre, deporte: 'MountainBikeRide', km, desnivel_m: Math.round(km * 28), horas, vel_kmh: r2(km / horas), esfuerzo: Math.round(horas * 70), np, w: np - 20, fc: 150,
+      material: 'b1', kudos: 40, prs: 0, rodillo: false, carrera: true, tiempo_s: Math.round(horas * 3600 * 1.05), dup: false, ...extra};
+    acts.push(a);
+    carreras.push({id, fecha, nombre, deporte: a.deporte, km, desnivel_m: a.desnivel_m, tiempo_s: a.tiempo_s, horas, np, w: a.w, fc: a.fc, esfuerzo: a.esfuerzo, vel_kmh: a.vel_kmh,
+      ...leerPuesto(desc || '', nombre), desc, leida: desc != null, clima: {temp: 24, max: 31, viento: 12, lluvia: 0}});
+  };
+  for (let y = ini.getUTCFullYear(); y <= fin.getUTCFullYear(); y++) {
+    carrera(`${y}-06-0${(y % 3) + 4}T06:00:00`, `Gigante de Piedra ${y}`, 10.5 + (y % 2), `General ${30 - (y % 5)} de 400 · categoría ${8 + (y % 3)}`);
+    for (let e = 1; e <= 3; e++) carrera(`${y}-04-0${e + 2}T09:00:00`, `Vuelta Ibiza etapa ${e}`, 3.4, `general ${20 + e}`);
+    carrera(`${y}-05-02T07:00:00`, `Small ${y}`, 6, null);
+  }
+  // Una actividad duplicada (no debe sumar).
+  if (!vacio) acts.push({...acts.at(-5), id: String(n++), dup: true});
+  acts.sort((a, b) => a.fecha.localeCompare(b.fecha));
+  const cols = acts.length ? Object.keys(acts[0]) : ['id', 'fecha'];
+  const yH = fin.getUTCFullYear();
+  const yC = hoy.slice(5) <= '06-05' ? yH : yH + 1;   // temporada del calendario: la próxima Gigante
+  return {
+    generado: `${hoy}T19:30:00.000Z`,
+    pendientes: 0,
+    datasets: {
+      actividades: {cols, rows: acts.map((a) => cols.map((c) => a[c]))},
+      racha: [{semanas: vacio ? 0 : 12, desde: hoy, actividades: vacio ? 0 : 40, estado: 'En curso'}],
+      zonas: [{ftp, fc_zonas: [0, 120, 140, 155, 170], w_zonas: zonasPotencia(ftp)}],
+      ftp_hist: leerFtp(`${yH - 2}-01-01=260; ${yH - 1}-03-01=275; ${yH}-02-01=290`, ftp),
+      perfil: [{nombre: 'Prueba', nombre_completo: 'Ciclista de Prueba', peso_kg: 72}],
+      material: [{id: 'b1', tipo: 'Bici', nombre: 'MTB de prueba', km: 12000, retirado: false}, {id: 'b2', tipo: 'Bici', nombre: 'Gravel vieja', km: 8000, retirado: true}],
+      detalles, segmentos, carreras, sensaciones: sens,
+      calendario: leerCalendario(`${yC}-02-21 | Castellón Gravel Race | B\n${yC}-04-03 | Vuelta Ibiza | B\n${yC}-05-01 | Gigante Small | B\n${yC}-06-05 | Gigante de Piedra | A\n${yC}-09-18 | Pedals de Foc | C`),
+      semana: [{horas: [...SEMANA_DEFECTO]}],
+      ajustes: [{fecha: hoy, tipo: 'z2', h: 1.5}]
+    }
+  };
+}
