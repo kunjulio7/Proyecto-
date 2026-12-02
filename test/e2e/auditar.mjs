@@ -75,8 +75,12 @@ for (const esc of escenarios) {
     await page.goto(url);
     await page.fill('#clave', CLAVE);
     await page.click('#form-acceso button');
-    try { await page.waitForSelector('body[data-ready="1"]', {timeout: 60000}); }
-    catch { nota(esc.nombre, etiqueta, 'El panel no llega a mostrarse'); await ctx.close(); continue; }
+    // Descifrar (PBKDF2 de 600.000 vueltas) puede tardar en una máquina de CI lenta.
+    try { await page.waitForSelector('body[data-ready="1"]', {timeout: 150000}); }
+    catch {
+      const estado = await page.evaluate(() => ['acceso', 'sin-datos', 'cargando', 'panel'].filter((id) => !document.getElementById(id)?.hidden).join(',') + (document.getElementById('clave-mal')?.hidden === false ? ' (contraseña rechazada)' : '')).catch(() => '?');
+      nota(esc.nombre, etiqueta, `El panel no llega a mostrarse (visible: ${estado})`); await ctx.close(); continue;
+    }
     await page.waitForTimeout(500);
     const r = await page.evaluate(() => {
       const out = {malos: [], anchos: [], vacios: []};
