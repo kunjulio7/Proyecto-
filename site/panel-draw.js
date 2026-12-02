@@ -693,7 +693,7 @@
   });
 
   // Sensaciones frente a la carga de las últimas 8 semanas.
-  const SENS_C = [['rpe', 'Esfuerzo (rpe)', 'var(--c-fatiga)'], ['piernas', 'Piernas', 'var(--c-forma)'], ['sueno', 'Sueño', 'var(--cat-4)']];
+  const SENS_C = [['rpe', 'Esfuerzo (RPE)', 'var(--c-fatiga)'], ['piernas', 'Piernas', 'var(--c-forma)'], ['sueno', 'Sueño', 'var(--cat-4)']];
   const fS = (x) => (x == null ? '—' : P.f1(x).replace(/,0$/, ''));
   dash.draw('sens_tiles', (el) => {
     const S = dash.data('sens').data;
