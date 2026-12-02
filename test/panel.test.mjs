@@ -77,6 +77,13 @@ test('TSS por potencia y respaldo por esfuerzo relativo', () => {
   assert.equal(T.porId.get('sin').tss, 128);         // calibrado con las salidas que tienen ambos
 });
 
+test('TSS antes del primer FTP apuntado usa el más antiguo, no el actual', () => {
+  const acts = [act('v', '2023-05-01T10:00:00', {np: 240, horas: 2}), act('n', '2026-05-01T10:00:00', {np: 240, horas: 2})];
+  const T = panel('2026-06-01T12:00:00', {...base, actividades: acts, ftp_hist: [{desde: '2024-01-01', ftp: 240}, {desde: '2026-01-01', ftp: 300}]}).data('tss').data;
+  assert.equal(T.porId.get('v').ftp, 240);
+  assert.equal(T.porId.get('n').tss, 128);
+});
+
 test('vueltas por etapas agrupadas y ediciones anteriores', () => {
   const c = (id, fecha, nombre, general) => ({id, fecha, nombre, deporte: 'MountainBikeRide', km: 70, desnivel_m: 1500, tiempo_s: 12000, general});
   const carreras = [c('1', '2026-04-03T09:00:00', 'Vuelta Ibiza etapa 1', 27), c('2', '2026-04-04T09:00:00', 'Vuelta Ibiza etapa 2', 24), c('3', '2026-04-05T09:00:00', 'Etapa 3 vuelta Ibiza', 26),

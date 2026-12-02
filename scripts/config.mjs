@@ -28,6 +28,17 @@ export function leerFtp(texto = '', actual = null) {
   return lista;
 }
 
+// Si cambias el FTP en Strava y no actualizas PANEL_FTP, el historial seguiría usando el
+// valor viejo para toda la carga desde su última fecha. `visto` es el FTP de Strava y el
+// día en que se vio por primera vez con ese valor: si es distinto del último del
+// historial y posterior a él, se añade como un cambio más (marcado `auto`).
+export function conFtpStrava(lista, visto) {
+  if (!visto?.ftp || !visto.desde) return lista;
+  const ult = lista[lista.length - 1];
+  if (ult && (ult.ftp === visto.ftp || visto.desde <= ult.desde)) return lista;
+  return [...lista, {desde: visto.desde, ftp: visto.ftp, auto: true}];
+}
+
 // PANEL_SEMANA: horas disponibles cada día de la semana para el plan de entrenamiento:
 //   L=0, M=1.5, X=1.5, J=1.5, V=0, S=5, D=3.5
 // También vale un total semanal ("13"), que se reparte como el reparto por defecto.

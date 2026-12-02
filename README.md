@@ -59,7 +59,7 @@ Usa nombres parecidos a los de tus actividades en Strava: así el panel encuentr
 
 ## Historial de FTP (`PANEL_FTP`)
 
-Fechas desde las que cambió tu FTP, separadas por comas: `2024-01-01=290, 2025-03-01=305, 2026-04-01=321`. Sin este secreto se usa el FTP actual de Strava para todo el historial.
+Fechas desde las que cambió tu FTP, separadas por comas: `2024-01-01=290, 2025-03-01=305, 2026-04-01=321`. Sin este secreto se usa el FTP actual de Strava para todo el historial. Si cambias el FTP en Strava y no tocas este secreto, el panel lo añade solo como un cambio desde el día en que lo detecta. Antes de la primera fecha apuntada se usa el FTP más antiguo de la lista.
 
 ## Horas por día para el plan (`PANEL_SEMANA`)
 
