@@ -66,7 +66,8 @@ if (existsSync(CACHE_FILE)) {
     if (r.ok) {
       const pub = descifrar(await r.json(), clave).datasets || {};
       const acts = deColumnas(pub.actividades) || [];
-      for (const d of pub.detalles || []) cache.detalles[d.id] = {curva: d.curva, zfc: d.zfc, zw: d.zw, dec: d.dec ?? null, v: d.v || 1};
+      const zzPub = (pub.zonas?.[0]?.w_zonas || []).join(',');
+      for (const d of pub.detalles || []) cache.detalles[d.id] = {curva: d.curva, zfc: d.zfc, zw: d.zw, dec: d.dec ?? null, v: d.v || 1, ...(d.zw ? {zz: zzPub} : {})};
       for (const s of pub.segmentos || []) { const {actividad, actividad_nombre, fecha, ...resto} = s; (cache.segmentos[actividad] ||= []).push(resto); cache.revisadas[actividad] = true; }
       for (const a of acts) if (a.prs > 0 && !cache.revisadas[a.id]) cache.revisadas[a.id] = true;
       for (const s of pub.sensaciones || []) { const {id, fecha, ...valores} = s; cache.notas[id] = {s: valores, leida: Date.parse(pub.generado || 0) || 0}; }
@@ -101,6 +102,7 @@ const zonasFc = (zonasApi?.heart_rate?.zones || []).map((z) => Number(z.min) || 
 const ftp = Number(atleta.ftp) || null;
 const zonasWApi = (zonasApi?.power?.zones || []).map((z) => Number(z.min) || 0);
 const zonasW = zonasWApi.length ? zonasWApi : ftp ? zonasPotencia(ftp) : [];
+const zonasKey = zonasW.join(',');
 // Día (hora de Madrid) en que se vio por primera vez el FTP actual de Strava.
 const hoyLocal = new Date().toLocaleString('sv-SE', {timeZone: 'Europe/Madrid'}).slice(0, 10);
 if (ftp && cache.ftpStrava?.ftp !== ftp) {
@@ -192,7 +194,10 @@ for (const a of actividades) {
 }
 for (const a of actividades) {
   if (a.manual || a.dup) continue;
-  if (a.ts >= ventanaStreams && (a.np != null || a.fc != null) && cache.detalles[a.id]?.v !== DETALLE) tareas.push({tipo: 'streams', a});
+  // También se vuelven a pedir las salidas con potencia si cambian tus zonas (al cambiar el
+  // FTP), para que el tiempo en cada zona se calcule con las zonas nuevas.
+  const det = cache.detalles[a.id];
+  if (a.ts >= ventanaStreams && (a.np != null || a.fc != null) && (det?.v !== DETALLE || (a.np != null && zonasKey && det.zz !== zonasKey))) tareas.push({tipo: 'streams', a});
   if (a.ts >= ahora - DIAS_SEGMENTOS * 86400 && a.prs > 0 && !cache.revisadas[a.id]) tareas.push({tipo: 'segmentos', a});
 }
 const pendientesAntes = tareas.length;
@@ -217,7 +222,7 @@ try {
         if (e.status !== 404) errores++;
       }
       const tiempo = s.time?.data || [];
-      const det = {v: DETALLE};
+      const det = {v: DETALLE, ...(zonasKey ? {zz: zonasKey} : {})};
       if (s.watts?.data?.length) {
         det.curva = curvaPotencia(tiempo, s.watts.data);
         if (zonasW.length) det.zw = tiempoEnZonas(tiempo, s.watts.data, zonasW);
