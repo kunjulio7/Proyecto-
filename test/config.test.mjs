@@ -32,3 +32,11 @@ test('actividades duplicadas', () => {
   assert.equal(marcarDuplicadas(acts), 1);
   assert.deepEqual(acts.map((a) => a.dup), [false, true, false, false]);
 });
+
+test('fecha de la última revisión semanal en plan/ajustes.txt', async () => {
+  const {leerRevision, leerAjustes} = await import('../scripts/config.mjs');
+  const txt = '# Ajustes...\n# revisado: 2026-12-07\n2026-12-09 | umbral | 1,5';
+  assert.equal(leerRevision(txt), '2026-12-07');
+  assert.equal(leerAjustes(txt).length, 1);
+  assert.equal(leerRevision('# nada'), null);
+});

@@ -210,3 +210,12 @@ test('sensaciones: día a día con la carga, medias y avisos', () => {
   const V = panel('2026-12-01T12:00:00', {...base, actividades: acts}).data('sens').data;
   assert.equal(V.n, 0); assert.equal(V.alertas.length, 0);
 });
+
+test('plan: cada semana futura trae sus sesiones día a día (vista por meses)', () => {
+  const p = panel('2026-12-01T12:00:00', {...base, actividades: historial(), calendario: cal2027}).data('plan').data;
+  for (const s of p.semanas) {
+    assert.equal(s.sesiones.length, 7);
+    assert.equal(s.sesiones[0].fecha, s.lunes);
+    assert.ok(Math.abs(s.sesiones.reduce((a, d) => a + d.tss, 0) - s.tss) <= 1);
+  }
+});

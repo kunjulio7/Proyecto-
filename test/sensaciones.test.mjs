@@ -10,6 +10,8 @@ const casos = [
   ['Esfuerzo 9. Patas 2. Ánimo 8', {rpe: 9, piernas: 2, animo: 8}],
   ['Sueño 7,5h · sueño 6', {sueno_h: 7.5, sueno: 6}],
   ['RPE 6\n-- Intervals icu --\nrpe 2', {rpe: 6}],
+  ['-- Intervals icu --\r\n💨 Viento: ESE 4 - 6 km/h\r\n🌡️ Temperatura: 13.7 a 16.0°C\r\nrpe 6 · piernas 7 · sueño 8', {rpe: 6, piernas: 7, sueno: 8}],
+  ['🚵 ColQuest.cc :\n-Collado de Puertomingalvo (1450m)\n-- Intervals icu --\n☁️ Nubes: 78%', null],
   ['Esfuerzo de 2 horas con piernas cargadas', null],
   ['Pos 14 general 3er M30', null],
   ['rpe 15', null],
