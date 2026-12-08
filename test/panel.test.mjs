@@ -219,3 +219,15 @@ test('plan: cada semana futura trae sus sesiones día a día (vista por meses)',
     assert.ok(Math.abs(s.sesiones.reduce((a, d) => a + d.tss, 0) - s.tss) <= 1);
   }
 });
+
+test('plan: horas de la semana = lo hecho + lo que queda (con ajustes)', () => {
+  // Martes 8: lunes 3,5 h y martes 3 h hechas; el resto con ajustes de la revisión.
+  const acts = [...historial(), act('L', '2026-12-07T10:00:00', {horas: 3.5, np: 200}), act('M', '2026-12-08T10:00:00', {horas: 3, np: 200})];
+  const ajustes = [{fecha: '2026-12-09', tipo: 'recup', h: 1}, {fecha: '2026-12-10', tipo: 'ss', h: 1.5}, {fecha: '2026-12-11', tipo: 'descanso', h: 0}, {fecha: '2026-12-12', tipo: 'fondo', h: 4.5}, {fecha: '2026-12-13', tipo: 'z2', h: 2}];
+  const d = panel('2026-12-08T21:00:00', {...base, actividades: acts, calendario: cal2027, ajustes});
+  const s = d.data('plan').data.semana;
+  const H = d.__ctx.window.pe.horasSemana(s);
+  assert.equal(H.hecho, 6.5);
+  assert.equal(H.queda, 9);
+  assert.equal(H.total, 15.5);
+});
