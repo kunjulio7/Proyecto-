@@ -325,13 +325,30 @@
     if (m === 'semana') semana(el, p); else if (m === 'meses') meses(el, p); else largo(el, p);
   });
 
+  // Horas de la semana: lo ya hecho (días pasados y hoy si ya entrenaste) más lo que queda
+  // por hacer según el plan reajustado, no el plan original del lunes.
+  const horasSemana = (s) => {
+    let hecho = 0, queda = 0;
+    for (const d of s.dias) {
+      if (d.real) hecho += d.real.h;
+      else if (d.fecha >= dash.hoyLocal()) queda += d.nuevo ? d.nuevo.h : d.h;
+    }
+    return {hecho, queda, total: hecho + queda};
+  };
+  const horasTile = (s) => {
+    const H = horasSemana(s), f = (x) => P.f1(x).replace(',0', '');
+    const larga = fH(Math.max(0, ...s.dias.filter((d) => d.tipo !== 'carrera' && !d.real && !d.estado).map((d) => (d.nuevo ? d.nuevo.h : d.h))));
+    return stat('Horas de la semana', f(H.total), 'h', H.hecho ? `${f(H.hecho)} h hechas + ${f(H.queda)} h por hacer` : `Larga: ${larga}`, H.total > s.h * 1.3 ? 'pe-warn' : '');
+  };
+  P.horasSemana = horasSemana;
+
   function semana(el, p) {
     const s = p.semana, pct = s.tss ? Math.min(100, Math.round(s.hecho / s.tss * 100)) : 0;
     const tiles = P.nodo('div', 'pe-stats3');
     const carga = stat('Carga de la semana', P.fInt(s.hecho), `/ ${P.fInt(s.tss)}`, `TSS · ${pct} % hecho`, pct >= 90 ? 'pe-ok' : '');
     const barra = P.nodo('div', 'pe-plan-bar'), relleno = P.nodo('i'); relleno.style.width = pct + '%'; barra.append(relleno); carga.append(barra);
     tiles.append(stat(`Semana ${nSemana(p, s.lunes)} de ${p.semanas.length}`, s.fase, '', tipoSemana(s)), carga,
-      stat('Horas previstas', P.f1(s.h).replace(',0', ''), 'h', `Larga: ${fH(Math.max(...s.dias.filter((d) => d.tipo !== 'carrera').map((d) => d.h)))}`));
+      horasTile(s));
     el.append(tiles);
     if (s.ajuste) el.append(P.nodo('p', 'pe-alerta pe-alerta-warn', s.ajuste.nuevo < s.ajuste.previsto
       ? `Llevas más carga de la prevista: el resto de la semana baja de ${s.ajuste.previsto} a ${s.ajuste.nuevo} TSS.`
