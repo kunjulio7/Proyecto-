@@ -6,7 +6,8 @@
 # Los días con ajuste se mantienen y el resto de la semana se recalcula alrededor.
 # La línea «# revisado: AAAA-MM-DD» marca la última revisión semanal (el panel la muestra).
 # revisado: 2026-12-07
-2026-12-08 | recuperacion | 1
-2026-12-09 | z2 | 1,5
-2026-12-11 | activacion | 1
-2026-12-12 | umbral | 1,5
+2026-12-09 | recuperacion | 1
+2026-12-10 | sweet spot | 1,5
+2026-12-11 | descanso
+2026-12-12 | fondo largo | 4,5
+2026-12-13 | z2 | 3
