@@ -404,6 +404,9 @@ body.pe-con-ficha{overflow:hidden}
 .pe-plan-dia p{margin:0}
 .pe-plan-dia .pe-s{font-size:13px;margin-top:4px}
 .pe-plan-top{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;font-size:15px}
+.pe-tick{margin-left:auto;display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--ok);color:var(--panel);font:700 13px/1 system-ui,sans-serif;flex:none}
+.pe-plan-ok{border-color:color-mix(in srgb,var(--ok) 55%,var(--line))}
+.pe-plan-ms-ok{border-color:var(--ok);color:var(--ok)}
 .pe-plan-top b{min-width:52px;font-variant-numeric:tabular-nums}
 .pe-plan-l{font-size:14px;margin-top:6px!important;font-variant-numeric:tabular-nums}
 .pe-plan-hoy{border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}
