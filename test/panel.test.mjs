@@ -231,3 +231,10 @@ test('plan: horas de la semana = lo hecho + lo que queda (con ajustes)', () => {
   assert.equal(H.queda, 9);
   assert.equal(H.total, 15.5);
 });
+
+test('plan: días cumplidos marcados como hechos', () => {
+  const acts = [...historial(), act('L', '2026-12-07T10:00:00', {horas: 3.5, np: 200}), act('M', '2026-12-08T10:00:00', {horas: 3, np: 200})];
+  const s = panel('2026-12-09T21:00:00', {...base, actividades: acts, calendario: cal2027}).data('plan').data.semana;
+  const est = s.dias.slice(0, 2).map((d) => d.estado);
+  assert.ok(est.every((e) => ['hecho', 'mas', 'extra'].includes(e)), est.join());
+});

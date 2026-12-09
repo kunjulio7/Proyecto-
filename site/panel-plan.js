@@ -279,6 +279,9 @@
 
   // ---------- Dibujos ------------------------------------------------------------------
   const COL_FASE = {Base: 'var(--cat-2)', Construcción: 'var(--cat-5)', Específico: 'var(--accent)', Pico: 'var(--cat-6)', 'Puesta a punto': 'var(--cat-3)'};
+  // Entreno cumplido: lo hecho llega a lo previsto (o era descanso y descansaste).
+  const CUMPLIDO = new Set(['hecho', 'mas', 'descanso']);
+  const tick = () => { const t = P.nodo('span', 'pe-tick', '✓'); t.setAttribute('aria-label', 'Hecho'); t.title = 'Hecho'; return t; };
   const ESTADO = {hecho: ['Hecho', 'pe-ok'], mas: ['Más de lo previsto', 'pe-warn'], medias: ['A medias', 'pe-warn'], poco: ['Muy corto', 'pe-bad'], no: ['No hecho', 'pe-bad'], descanso: ['Descansado', 'pe-ok'], extra: ['Entreno extra', 'pe-warn']};
   const plan = () => { const p = dash.data('plan'); return p.status === 'ok' ? p.data : null; };
   const fH = (h) => { const m = Math.round(h * 60); return m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ' ' + String(m % 60).padStart(2, '0') : ''}` : `${m} min`; };
@@ -361,6 +364,7 @@
       const top = P.nodo('p', 'pe-plan-top');
       top.append(P.nodo('b', null, `${d.dia.slice(0, 3)} ${P.parse(d.fecha).getUTCDate()}`), P.nodo('span', 'pe-badge' + (['descanso', 'recup', 'z2'].includes(d.nuevo?.tipo || d.tipo) ? ' pe-badge-b' : ''), d.carrera ? d.carrera.nombre : t.n));
       if (d.hoy) top.append(P.nodo('span', 'pe-plan-chip', 'Hoy'));
+      if (CUMPLIDO.has(d.estado)) { top.append(tick()); c.classList.add('pe-plan-ok'); }
       c.append(top);
       const linea = [hh ? fH(hh) : null, tss ? `${tss} TSS` : null, d.tipo !== 'carrera' ? vatios(d.nuevo?.tipo || d.tipo) : null].filter(Boolean).join(' · ');
       if (linea) c.append(P.nodo('p', 'pe-plan-l', linea));
@@ -468,6 +472,7 @@
         const dd = P.parse(d.fecha), t = TIPOS[d.tipo];
         const k = P.nodo('span', `pe-plan-ms pe-plan-${d.tipo}`, `${['Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sá', 'Do'][(dd.getUTCDay() + 6) % 7]} ${d.carrera ? d.carrera.nombre.split(' ').slice(0, 2).join(' ') : d.tipo === 'descanso' ? '—' : t.n.replace(/^Rodaje /, '')}`);
         k.title = `${t.n}${d.h ? ' · ' + fH(d.h) : ''}`;
+        if (CUMPLIDO.has(d.estado)) { k.classList.add('pe-plan-ms-ok'); k.append(' ✓'); }
         ses.append(k);
       }
       c.append(ses);
@@ -544,6 +549,7 @@
     if (d) {
       const tipo = d.nuevo?.tipo || d.tipo, t = TIPOS[tipo], h = d.nuevo ? d.nuevo.h : d.h, tss = d.nuevo ? d.nuevo.tss : d.tss;
       const tit = P.nodo('h2', 'pe-h1 pe-hoy-t', d.carrera ? d.carrera.nombre : t.n);
+      if (CUMPLIDO.has(d.estado)) { tit.append(' ', tick()); tit.style.display = 'flex'; tit.style.alignItems = 'center'; tit.style.gap = '8px'; }
       caja.append(tit);
       const linea = [h ? fH(h) : null, tss ? `${tss} TSS` : null, tipo !== 'carrera' ? vatios(tipo) : null].filter(Boolean).join(' · ');
       if (linea) caja.append(P.nodo('p', 'pe-hoy-l', linea));
