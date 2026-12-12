@@ -77,6 +77,14 @@ test('TSS por potencia y respaldo por esfuerzo relativo', () => {
   assert.equal(T.porId.get('sin').tss, 128);         // calibrado con las salidas que tienen ambos
 });
 
+test('caminatas: hrTSS con pulso, 15 por hora sin pulso', () => {
+  const acts = [act('a', '2026-05-01T10:00:00', {deporte: 'Walk', np: null, horas: 2, fc: null, esfuerzo: null}),
+    act('b', '2026-05-02T10:00:00', {deporte: 'Walk', np: null, horas: 1, fc: 109, esfuerzo: 20})];
+  const T = panel('2026-06-01T12:00:00', {...base, zonas: [{ftp: 300, fc_zonas: [0, 115, 144, 158, 172]}], actividades: acts}).data('tss').data;
+  assert.equal(T.porId.get('a').tss, 30);
+  assert.equal(T.porId.get('b').tss, 25);   // 1 h · ((109−60)/(158−60))² · 100
+});
+
 test('TSS antes del primer FTP apuntado usa el más antiguo, no el actual', () => {
   const acts = [act('v', '2023-05-01T10:00:00', {np: 240, horas: 2}), act('n', '2026-05-01T10:00:00', {np: 240, horas: 2})];
   const T = panel('2026-06-01T12:00:00', {...base, actividades: acts, ftp_hist: [{desde: '2024-01-01', ftp: 240}, {desde: '2026-01-01', ftp: 300}]}).data('tss').data;
