@@ -10,6 +10,7 @@
   const media = (xs) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : 0);
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   const esBici = (d) => /Ride$/.test(d || '');
+  const esAndar = (d) => /^(Walk|Hike)$/.test(d || '');
   Object.assign(P, {addDias, difDias});
 
   // ---------- Carga por actividad (TSS) ----------------------------------------------
@@ -25,6 +26,7 @@
     inputs: ['todas', 'ftp_hist', 'zonas'],
     fn: (todas, hist, zonas) => {
       const actual = Number(zonas[0]?.ftp) || null;
+      const umbralFc = Number(zonas[0]?.fc_zonas?.[3]) || null;
       const base = todas.map((a) => {
         const ftp = ftpEn(hist, a.fecha.slice(0, 10), actual);
         if (a.np && a.horas > 0 && ftp) { const iF = a.np / ftp; return {a, ftp, iF, tss: a.horas * iF * iF * 100, fuente: 'potencia'}; }
@@ -36,6 +38,12 @@
       for (const b of base) {
         let {tss, fuente} = b;
         const a = b.a;
+        // Caminatas: con pulso, hrTSS (reserva de pulso entre 60 lpm y tu umbral, el inicio
+        // de tu zona 4 de Strava); sin pulso, 15 por hora.
+        if (tss == null && esAndar(a.deporte) && a.horas > 0) {
+          if (a.fc && umbralFc > 60) { const iF = clamp((a.fc - 60) / (umbralFc - 60), 0, 1.1); tss = a.horas * iF * iF * 100; fuente = 'pulso'; }
+          else { tss = a.horas * 15; fuente = 'estimada'; }
+        }
         if (tss == null && a.esfuerzo > 0) { tss = a.esfuerzo * k; fuente = 'pulso'; }
         if (tss == null && a.horas > 0) { tss = a.horas * (esBici(a.deporte) ? 45 : a.deporte === 'WeightTraining' ? 35 : 25); fuente = 'estimada'; }
         porId.set(a.id, {tss: Math.round(Math.min(tss || 0, 900)), if: b.iF ? Math.round(b.iF * 100) / 100 : null, fuente, ftp: b.ftp});
