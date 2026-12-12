@@ -763,6 +763,61 @@
     el.textContent = S && S.n ? `${P.fInt(S.n)} actividades con sensaciones en las últimas 6 semanas. Escríbelas en la descripción en Strava («rpe 7 · piernas 6 · sueño 8», de 1 a 10; piernas y sueño: 10 = genial). Si marcas el esfuerzo percibido en la app de Strava, también cuenta como rpe.` : '';
   });
 
+  // Intervals.icu: forma del panel frente a la de Intervals, eFTP y bienestar.
+  dash.draw('intervals_card', (el) => {
+    const I = dash.data('intervals_cmp').data;
+    const card = el.closest('section');
+    if (card) card.hidden = !I || P.year() < new Date().getFullYear();
+    if (!I) { el.replaceChildren(); return; }
+  });
+  dash.draw('intervals_tiles', (el) => {
+    const I = dash.data('intervals_cmp').data;
+    el.replaceChildren();
+    if (!I) return;
+    const u = I.ultimo, b = I.bien;
+    if (u) el.append(stat('Forma: panel / Intervals', `${P.fInt(u.ctl_p)} / ${P.fInt(u.ctl_i)}`, '', Math.abs(I.dif) <= 3 ? 'Cuadran' : `${I.dif > 0 ? 'El panel da ' + I.dif + ' más' : 'El panel da ' + -I.dif + ' menos'}`, Math.abs(I.dif) <= 3 ? 'pe-ok' : 'pe-warn'));
+    if (I.eftp) el.append(stat('eFTP de Intervals', P.fInt(I.eftp.v), 'W', `${P.fFecha(P.parse(I.eftp.fecha))}`));
+    const bt = (k, nom, u2, fmt, peorSiBaja) => {
+      const x = b[k]; if (!x.ultimo) return;
+      const dif = x.d7 != null && x.base != null ? x.d7 - x.base : null;
+      const malo = dif != null && (peorSiBaja ? dif < -x.base * 0.1 : dif > (k === 'fc_reposo' ? 4 : 1e9));
+      el.append(stat(nom, fmt(x.ultimo.v), u2, x.base != null ? `normal: ${fmt(x.base)}` : P.fFecha(P.parse(x.ultimo.fecha)), malo ? 'pe-warn' : ''));
+    };
+    bt('vfc', 'VFC', 'ms', (v) => P.fInt(v), true);
+    bt('fc_reposo', 'Pulso en reposo', 'ppm', (v) => P.fInt(v), false);
+    bt('sueno_h', 'Sueño', 'h', (v) => P.f1(v).replace(',0', ''), true);
+    bt('peso', 'Peso', 'kg', (v) => P.f1(v).replace(',0', ''), false);
+  });
+  dash.draw('intervals_graf', (el) => {
+    const I = dash.data('intervals_cmp').data;
+    const rows = (I?.dias || []).filter((r) => r.ctl_i != null || r.ctl_p != null).map((r) => ({...r, d: new Date(r.fecha + 'T00:00:00Z')}));
+    if (rows.length < 2) return nada(el, 'Aún no hay días de Intervals con forma para comparar.');
+    const W = el.clientWidth, H = alto(el, 200), mg = {t: 12, r: 8, b: 24, l: 34};
+    const x = d3.scaleUtc(d3.extent(rows, (r) => r.d), [mg.l, W - mg.r]);
+    const yS = d3.scaleLinear([0, d3.max(rows, (r) => Math.max(r.ctl_i || 0, r.ctl_p || 0)) || 1], [H - mg.b, mg.t]).nice();
+    const svg = svgDe(W, H, 'Forma del panel frente a la de Intervals.icu');
+    rejilla(svg, yS, yS.ticks(4), mg.l, W - mg.r, (d) => d);
+    for (const [k, c, w, da] of [['ctl_i', 'var(--ref)', 2, '5 4'], ['ctl_p', 'var(--c-forma)', 2.5, null]]) {
+      const pts = rows.filter((r) => r[k] != null);
+      svg.append('path').attr('d', d3.line().x((r) => x(r.d)).y((r) => yS(r[k])).curve(d3.curveMonotoneX)(pts)).style('fill', 'none').style('stroke', c).style('stroke-width', w).style('stroke-dasharray', da);
+    }
+    ejeX(svg, x.ticks(W < 480 ? 3 : 6), (d) => x(d), H - 6, (d) => MES[d.getUTCMonth()]);
+    svg.append('line').attr('class', 'guide').attr('y1', mg.t).attr('y2', H - mg.b).attr('opacity', 0);
+    el.replaceChildren(svg.node());
+    const t = tipDe(el), bis = d3.bisector((r) => r.d).center;
+    interactivo(svg, t, (px) => {
+      const r = rows[bis(rows, x.invert(px))]; if (!r) return;
+      svg.select('.guide').attr('x1', x(r.d)).attr('x2', x(r.d)).attr('opacity', 1);
+      tipVer(t, el, px, mg.t, P.fFecha(r.d), [['var(--c-forma)', 'Forma (panel)', r.ctl_p == null ? '—' : P.fInt(r.ctl_p)], ['var(--ref)', 'Forma (Intervals)', r.ctl_i == null ? '—' : P.fInt(r.ctl_i)], [null, 'Fatiga panel / Intervals', `${r.atl_p == null ? '—' : P.fInt(r.atl_p)} / ${r.atl_i == null ? '—' : P.fInt(r.atl_i)}`]]);
+    });
+  });
+  dash.draw('intervals_alertas', (el) => {
+    const I = dash.data('intervals_cmp').data;
+    el.replaceChildren();
+    el.hidden = !I || !I.alertas.length;
+    if (!el.hidden) for (const [n, txt] of I.alertas) el.append(P.nodo('p', `pe-alerta pe-alerta-${n}`, txt));
+  });
+
   dash.draw('resistencia_nota', (el) => {
     const R = dash.data('resistencia').data || [];
     const ult = R.slice(-8).map((r) => r.dec);

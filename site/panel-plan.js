@@ -581,5 +581,7 @@
     if (H?.alertas?.length) for (const [nivel, txt] of H.alertas) el.append(P.nodo('p', `pe-alerta pe-alerta-${nivel}`, txt));
     const S = dash.data('sens').data;
     if (S?.alertas?.length) for (const [nivel, txt] of S.alertas) el.append(P.nodo('p', `pe-alerta pe-alerta-${nivel}`, txt));
+    const IV = dash.data('intervals_cmp').data;
+    if (IV?.alertas?.length) for (const [nivel, txt] of IV.alertas) el.append(P.nodo('p', `pe-alerta pe-alerta-${nivel}`, txt));
   });
 }
