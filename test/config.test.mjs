@@ -40,3 +40,9 @@ test('fecha de la última revisión semanal en plan/ajustes.txt', async () => {
   assert.equal(leerAjustes(txt).length, 1);
   assert.equal(leerRevision('# nada'), null);
 });
+
+test('ajustes: acepta el tipo «test» (test de FTP)', async () => {
+  const {leerAjustes} = await import('../scripts/config.mjs');
+  const a = leerAjustes('2026-12-19 | test | 2,5\n2026-12-20 | Test de FTP | 2');
+  assert.deepEqual(a.map((x) => [x.tipo, x.h]), [['test', 2.5], ['test', 2]]);
+});

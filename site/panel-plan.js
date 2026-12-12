@@ -19,6 +19,7 @@
     tempo: {n: 'Tempo', iF: 0.76, z: [76, 90], d: '2–3 × 20 min en Z3, 5 min suaves entre bloques.'},
     ss: {n: 'Sweet spot', iF: 0.8, z: [88, 94], d: '3 × 15 min al 88–94 % del FTP, 5 min suaves entre series.'},
     umbral: {n: 'Umbral', iF: 0.83, z: [95, 105], d: '2 × 20 min (o 4 × 8 min) al 95–105 % del FTP, recuperando la mitad.'},
+    test: {n: "Test de FTP 2×8'", iF: 0.8, z: [100, 115], d: "Calentamiento 20' + 3×1' a ~320 W. Luego 2×8' a tope (salir a 335-340 W) con 10' suaves entre medias, y Z2 hasta completar. FTP = media de los dos × 0,88."},
     vo2: {n: 'VO2 máx', iF: 0.8, z: [110, 120], d: '5 × 4 min al 110–120 % del FTP con 4 min suaves entre series.'},
     fondo: {n: 'Fondo largo', iF: 0.7, z: [56, 75], d: 'Salida larga en Z2 con desnivel. Come cada 30–40 min y bebe a menudo.'},
     medio: {n: 'Fondo medio', iF: 0.7, z: [56, 85], d: 'Z2 con las subidas en tempo, sin pasar a umbral.'},
@@ -91,7 +92,7 @@
     const variables = [];
     for (const s of S) {
       if (!activo(s.i) || s.h || s.tipo === 'descanso' || s.tipo === 'carrera') continue;
-      if (['ss', 'umbral', 'vo2', 'tempo', 'fuerza'].includes(s.tipo)) s.h = Math.min(s.dispo, s.tipo === 'vo2' ? 1.25 : 1.5);
+      if (['ss', 'umbral', 'vo2', 'tempo', 'fuerza', 'test'].includes(s.tipo)) s.h = Math.min(s.dispo, s.tipo === 'vo2' ? 1.25 : 1.5);
       else if (s.tipo === 'recup') s.h = Math.min(s.dispo, 1);
       else if (s.tipo === 'activacion') s.h = Math.min(s.dispo, 1);
       else variables.push(s);

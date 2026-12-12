@@ -63,9 +63,9 @@ export function leerSemana(texto = '') {
 
 // plan/ajustes.txt: cambios de sesión por día que el panel respeta en el plan, uno
 // por línea: "AAAA-MM-DD | tipo | horas (opcional)". Tipos: descanso, recuperacion, z2,
-// fuerza, tempo, sweet spot, umbral, vo2, fondo largo, fondo medio, simulacro, activacion.
+// fuerza, tempo, sweet spot, umbral, test (test de FTP), vo2, fondo largo, fondo medio, simulacro, activacion.
 const TIPOS_AJUSTE = {descanso: 'descanso', recuperacion: 'recup', 'recuperación': 'recup', recup: 'recup', z2: 'z2', rodaje: 'z2', 'rodaje z2': 'z2',
-  fuerza: 'fuerza', 'z2 + fuerza': 'fuerza', tempo: 'tempo', 'sweet spot': 'ss', ss: 'ss', umbral: 'umbral', vo2: 'vo2', 'vo2 max': 'vo2', 'vo2 máx': 'vo2',
+  fuerza: 'fuerza', 'z2 + fuerza': 'fuerza', tempo: 'tempo', 'sweet spot': 'ss', ss: 'ss', umbral: 'umbral', test: 'test', 'test ftp': 'test', 'test de ftp': 'test', vo2: 'vo2', 'vo2 max': 'vo2', 'vo2 máx': 'vo2',
   fondo: 'fondo', 'fondo largo': 'fondo', medio: 'medio', 'fondo medio': 'medio', simulacro: 'simulacro', activacion: 'activacion', 'activación': 'activacion'};
 export function leerAjustes(texto = '') {
   const out = new Map();

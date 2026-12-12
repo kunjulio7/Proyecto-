@@ -246,3 +246,12 @@ test('plan: días cumplidos marcados como hechos', () => {
   const est = s.dias.slice(0, 2).map((d) => d.estado);
   assert.ok(est.every((e) => ['hecho', 'mas', 'extra'].includes(e)), est.join());
 });
+
+test('plan: el test de FTP se ve con su nombre y su descripción', () => {
+  const D = {...base, actividades: historial(), calendario: cal2027};
+  const p = panel('2026-12-01T07:00:00', {...D, ajustes: [{fecha: '2026-12-05', tipo: 'test', h: 2.5}]});
+  const sab = p.data('plan').data.semana.dias[5];
+  assert.equal(sab.tipo, 'test'); assert.equal(sab.h, 2.5); assert.ok(sab.tss > 0);
+  const T = p.__ctx.window.pe.TIPOS_PLAN.test;
+  assert.match(T.n, /Test de FTP/); assert.match(T.d, /0,88/);
+});
