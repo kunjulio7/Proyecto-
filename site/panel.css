@@ -468,3 +468,13 @@ body.pe-con-ficha{overflow:hidden}
 .pe-sim-top b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .pe-sim-nota{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
 @media (max-width:420px){.pe-sim-lista{grid-template-columns:1fr}}
+/* Semáforo del día */
+.pe-semaforo{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:var(--r-md);padding:12px 14px;margin:6px 0 8px;background:var(--panel-2)}
+.pe-semaforo p{margin:3px 0 0}
+.pe-sem-luz{flex:0 0 18px;height:18px;border-radius:50%;margin-top:2px;box-shadow:0 0 0 4px color-mix(in srgb,currentColor 22%,transparent);background:currentColor}
+.pe-sem-verde{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 55%,transparent)}
+.pe-sem-ambar{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 55%,transparent)}
+.pe-sem-rojo{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 55%,transparent)}
+.pe-semaforo>div{color:var(--fg)}
+.pe-sem-por{color:var(--muted)}
+@media (min-width:1200px){.pe-hoy>.pe-semaforo{grid-column:1}}

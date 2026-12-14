@@ -282,3 +282,17 @@ test('simulacros: ritmo frente al techo y comida frente a 80–90 g/h', () => {
   assert.equal(l1.hc, 85); assert.equal(l1.ritmo, 5); assert.equal(l1.comida, 5); assert.equal(l1.nota, 10);
   assert.equal(l2.caida, 22); assert.equal(l2.ritmo, 0); assert.equal(l2.comida, 1); assert.equal(l2.nota, 1);
 });
+
+test('semáforo: rojo con piernas muy flojas, verde con buenas notas, ámbar con dos señales flojas', () => {
+  const acts = historial();   // carga estable: solo cuentan las notas
+  const sem = (s) => panel('2026-12-01T12:00:00', {...base, actividades: acts, sensaciones: s}).data('semaforo').data;
+  const rojo = sem([{id: 'chat-2026-12-01', fecha: '2026-12-01T09:00:00', piernas: 2, animo: 5, sueno: 6}]);
+  assert.equal(rojo.color, 'rojo'); assert.match(rojo.motivos.join(), /piernas a 2/); assert.equal(rojo.sinNotas, false);
+  assert.equal(sem([{id: 'chat-2026-12-01', fecha: '2026-12-01T09:00:00', piernas: 8, sueno: 8, animo: 8}]).color, 'verde');
+  assert.equal(sem([{id: 'chat-2026-11-30', fecha: '2026-11-30T09:00:00', piernas: 5, sueno: 5}]).color, 'ambar');
+  // Notas de hace tres días no cuentan.
+  const viejo = sem([{id: 'x', fecha: '2026-11-28T09:00:00', piernas: 2}]);
+  assert.equal(viejo.color, 'verde'); assert.equal(viejo.sinNotas, true);
+  const P = panel('2026-12-01T12:00:00', {...base, actividades: acts}).__ctx.window.pe;
+  assert.match(P.fraseSemaforo('rojo', 'ss'), /Hoy no/); assert.match(P.fraseSemaforo('ambar', 'umbral'), /suavízala/); assert.match(P.fraseSemaforo('verde', 'z2'), /tal cual/);
+});

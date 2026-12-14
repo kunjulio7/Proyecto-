@@ -93,6 +93,31 @@
     }
   });
 
+  // Semáforo del día: combina la carga (frescura, rampa, fatiga frente a forma) con tus
+  // últimas sensaciones (de hoy o de ayer). Rojo si hay una señal fuerte o tres flojas,
+  // ámbar con una o dos flojas, verde si no hay ninguna.
+  dash.calc('semaforo', {
+    inputs: ['hoy', 'sens'],
+    fn: (H, S) => {
+      if (!H) return null;
+      const hoy = dash.hoyLocal(), ayer = addDias(hoy, -1);
+      const recientes = (S?.acts || []).filter((a) => a.dia === hoy || a.dia === ayer);
+      const ult = (k) => { for (let i = recientes.length - 1; i >= 0; i--) if (recientes[i][k] != null) return recientes[i][k]; return null; };
+      const n = {piernas: ult('piernas'), sueno: ult('sueno'), animo: ult('animo')};
+      const fuertes = [], flojas = [];
+      const f1 = (x) => String(Math.round(x * 10) / 10).replace('.', ',');
+      if (n.piernas != null) { if (n.piernas <= 3) fuertes.push(`piernas a ${f1(n.piernas)}`); else if (n.piernas <= 5) flojas.push(`piernas a ${f1(n.piernas)}`); }
+      if (n.sueno != null) { if (n.sueno <= 3) fuertes.push(`sueño a ${f1(n.sueno)}`); else if (n.sueno <= 5) flojas.push(`sueño a ${f1(n.sueno)}`); }
+      if (n.animo != null && n.animo <= 4) flojas.push(`energía a ${f1(n.animo)}`);
+      if (H.frescura < -30) fuertes.push(`frescura muy baja (${Math.round(H.frescura)})`);
+      else if (H.frescura < -20) flojas.push(`frescura baja (${Math.round(H.frescura)})`);
+      if (H.rampa > 8) flojas.push(`carga subiendo rápido (+${Math.round(H.rampa)} por semana)`);
+      if (H.ratio && H.ratio > 1.5) flojas.push('fatiga muy por encima de tu forma');
+      const color = fuertes.length || flojas.length >= 3 ? 'rojo' : flojas.length ? 'ambar' : 'verde';
+      return {color, motivos: [...fuertes, ...flojas], notas: n, sinNotas: n.piernas == null && n.sueno == null && n.animo == null};
+    }
+  });
+
   // ---------- Potencia ----------------------------------------------------------------
   const DUR = [5, 15, 30, 60, 120, 300, 600, 1200, 1800, 3600, 5400, 7200, 10800];
   P.DUR = DUR;

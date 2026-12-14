@@ -539,6 +539,31 @@
 
   // ---------- Vista «Hoy»: lo que toca hoy y cómo estás ---------------------------------
   const FECHA_LARGA = (f) => { const d = P.parse(f); return `${DIAS[(d.getUTCDay() + 6) % 7].toLowerCase()} ${d.getUTCDate()} de ${['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'][d.getUTCMonth()]}`; };
+  // Semáforo: qué hacer hoy con la sesión según la carga y tus sensaciones.
+  const DURAS = new Set(['ss', 'umbral', 'vo2', 'test', 'tempo', 'fuerza', 'fondo', 'simulacro', 'medio']);
+  const SEM_N = {verde: 'Verde', ambar: 'Ámbar', rojo: 'Rojo'};
+  P.fraseSemaforo = (color, tipo) => {
+    const dura = DURAS.has(tipo), libre = !tipo || tipo === 'descanso';
+    if (color === 'verde') return libre ? 'Todo en orden: disfruta del descanso.' : 'Todo en orden: haz la sesión tal cual.';
+    if (color === 'ambar') return libre ? 'Descansa de verdad hoy: te viene bien.' : dura ? 'Hazla, pero suavízala: quita una serie o ve a la parte baja de la zona. Si en el calentamiento las piernas no responden, cámbiala por Z2.' : 'Hazla tal cual, sin alargarla.';
+    return libre ? 'Descansa: hoy toca recuperar.' : dura ? 'Hoy no: cambia la sesión por 1 h muy suave o descansa.' : 'Como mucho 1 h muy suave, o descansa.';
+  };
+  function semaforo(d) {
+    const S = dash.data('semaforo').data;
+    if (!S) return null;
+    const tipo = d ? (d.carrera ? 'carrera' : d.nuevo?.tipo || d.tipo) : null;
+    const hecho = !!(d && d.real && CUMPLIDO.has(d.estado));
+    const caja = P.nodo('div', `pe-semaforo pe-sem-${S.color}`);
+    caja.append(P.nodo('span', 'pe-sem-luz'));
+    const txt = P.nodo('div');
+    txt.append(P.nodo('b', null, `Semáforo ${SEM_N[S.color].toLowerCase()}`));
+    txt.append(P.nodo('p', 'pe-s', hecho ? 'Sesión de hoy ya hecha. Mañana se recalcula con tus notas.' : tipo === 'carrera' ? 'Día de carrera: sal a tu ritmo.' : P.fraseSemaforo(S.color, tipo)));
+    const por = S.motivos.length ? `Por: ${S.motivos.join(', ')}.` : 'Carga equilibrada y buenas sensaciones.';
+    txt.append(P.nodo('p', 'pe-s pe-sem-por', S.sinNotas ? `${por} Sin notas de hoy: apúntalas en «Anotar cómo estás» para afinarlo.` : por));
+    caja.append(txt);
+    return caja;
+  }
+
   dash.draw('hoy_vista', (el) => {
     const p = plan(), H = dash.data('hoy').data, cm = dash.data('camino');
     const c = cm.status === 'ok' ? cm.data : null;
@@ -566,6 +591,8 @@
       caja.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); fichaSesion(d, s); } });
     } else caja.append(P.nodo('p', 'pe-s', 'Añade una carrera A en el calendario para ver aquí la sesión de cada día.'));
     el.append(caja);
+    const sem = semaforo(d);
+    if (sem) el.insertBefore(sem, caja);
     // Mañana
     const iHoy = p ? p.semana.dias.findIndex((x) => x.hoy) : -1;
     const man = iHoy >= 0 && iHoy < 6 ? p.semana.dias[iHoy + 1] : p?.semanas?.[1] ? null : null;
