@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#efede7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#090d12" media="(prefers-color-scheme: dark)">
 <meta name="robots" content="noindex">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -173,13 +173,31 @@
       <div class="pe-cardhead">
         <div>
           <h2 class="pe-h2">Sensaciones y carga</h2>
-          <p class="pe-sub">Lo que anotas en Strava frente a la carga de cada día, últimas 8 semanas.</p>
+          <p class="pe-sub">Lo que anotas en Strava o aquí frente a la carga de cada día, últimas 8 semanas.</p>
         </div>
         <div class="pe-legend pe-legend-head"><span style="--sw:var(--ref)">Carga (TSS)</span><span style="--sw:var(--c-fatiga)">RPE</span><span style="--sw:var(--c-forma)">Piernas</span><span style="--sw:var(--cat-4)">Sueño</span></div>
       </div>
       <div class="pe-stats3" data-draw="sens_tiles"></div>
       <div class="pe-alertas" data-draw="sens_alertas" hidden></div>
       <div class="pe-fig sm" data-draw="sens"></div>
+      <details class="pe-sensform" id="sens-form" hidden>
+        <summary>Anotar cómo estás</summary>
+        <form id="sens-anotar" class="pe-sensform-grid" hidden>
+          <label class="pe-field"><span>Día</span><input id="sens-dia" type="date" required></label>
+          <label class="pe-field"><span>Piernas (10 = frescas)</span><select class="dash-select" id="sens-piernas"></select></label>
+          <label class="pe-field"><span>Energía (10 = a tope)</span><select class="dash-select" id="sens-energia"></select></label>
+          <label class="pe-field"><span>Sueño (10 = genial)</span><select class="dash-select" id="sens-sueno"></select></label>
+          <label class="pe-field"><span>Horas dormidas (opcional)</span><input id="sens-horas" type="number" inputmode="decimal" min="2" max="14" step="0.5"></label>
+          <button class="pe-btn" type="submit">Guardar</button>
+        </form>
+        <form id="sens-token" class="pe-sensform-grid" hidden>
+          <p class="pe-s">Para guardar desde aquí, pega una vez tu token de GitHub (solo con permiso de escritura en este repositorio). Se queda en este dispositivo.</p>
+          <label class="pe-field"><span>Token de GitHub</span><input id="sens-token-v" type="password" autocomplete="off" required></label>
+          <button class="pe-btn" type="submit">Guardar token</button>
+        </form>
+        <p class="pe-s pe-msg" id="sens-msg" role="status"></p>
+        <p class="pe-s"><button type="button" class="pe-linkbtn" id="sens-olvidar" hidden>Olvidar el token de este dispositivo</button></p>
+      </details>
       <p class="pe-s pe-note" data-draw="sens_nota"></p>
     </section>
 
@@ -407,6 +425,7 @@
 <script src="panel-draw.js"></script>
 <script src="panel-objetivo.js"></script>
 <script src="panel-plan.js"></script>
+<script src="panel-sensform.js"></script>
 <script src="boot.js"></script>
 </body>
 </html>

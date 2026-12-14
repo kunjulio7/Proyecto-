@@ -327,6 +327,7 @@ const datos = {
     segmentos,
     carreras,
     sensaciones: sens,
+    sens_chat: [{repo: process.env.GITHUB_REPOSITORY || null, pub: clavePublica(clave)}],
     calendario,
     semana: [{horas: horasSemana}],
     ajustes: ajustesPlan,
