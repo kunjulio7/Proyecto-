@@ -728,14 +728,65 @@
       svg.append('g').selectAll('circle').data(pts).join('circle').attr('cx', (r) => x(r.d)).attr('cy', (r) => y(r[k].pct)).attr('r', (r) => 2.5 + Math.min(4, r.horas / 1.5)).style('fill', c).style('fill-opacity', 0.85).style('stroke', 'var(--panel)').style('stroke-width', 1);
     }
     ejeX(svg, d3.utcMonth.range(ini, fin).filter((d, i) => W >= 560 || i % 2 === 0), (d) => x(d) + 2, H - 6, (d) => MES[d.getUTCMonth()], 'start');
+    const sel = svg.append('g').attr('pointer-events', 'none');
     el.replaceChildren(svg.node());
     const t = tipDe(el);
+    let actual = null;
+    // El toque elige la salida más cercana en horizontal (en todo el alto del gráfico) y
+    // la marca; al soltar sin arrastrar se abre su ficha.
     interactivo(svg, t, (px) => {
       const r = rows.reduce((b, q) => (Math.abs(x(q.d) - px) < Math.abs(x(b.d) - px) ? q : b), rows[0]);
+      actual = r;
+      sel.selectAll('*').remove();
+      sel.append('line').attr('x1', x(r.d)).attr('x2', x(r.d)).attr('y1', mg.t).attr('y2', H - mg.b).style('stroke', 'var(--muted)').style('stroke-dasharray', '2 3');
+      for (const [k, , c] of DUR_C) if (r[k]) sel.append('circle').attr('cx', x(r.d)).attr('cy', y(r[k].pct)).attr('r', 9).style('fill', 'none').style('stroke', c).style('stroke-width', 2.5);
       const f = [[null, P.fFecha(r.d), `${P.f1(r.horas)} h · ${P.fInt(r.kj)} kJ`]];
       for (const [k, nom, c] of DUR_C) if (r[k]) f.push([c, nom, `${P.f1(r[k].pct)} % (${r[k].w} W en ${r[k].dur === 1200 ? '20' : '5'} min)`]);
+      f.push([null, 'Toca para ver la ficha', null]);
       tipVer(t, el, x(r.d), mg.t, r.nombre, f);
     });
+    svg.on('click', () => { if (actual) fichaDur(actual); });
+  });
+
+  const fichaDur = (r) => {
+    const datos = [['Duración', `${P.f1(r.horas)} h`], ['Trabajo', `${P.fInt(r.kj)} kJ`]];
+    for (const [k, nom] of DUR_C) if (r[k]) datos.push([nom, `${P.f1(r[k].pct).replace(/,0$/, '')} % · ${r[k].w} W en ${r[k].dur === 1200 ? '20' : '5'} min`, durCls(r[k].pct)]);
+    P.ficha({titulo: r.nombre, sub: `${P.fFecha(P.parse(r.fecha))} ${r.fecha.slice(0, 4)} · durabilidad`, datos,
+      bloques: [P.nodo('p', 'pe-s', 'El porcentaje compara tu mejor potencia después de ese trabajo con tu mejor potencia fresca de los 90 días anteriores.')], enlaces: [P.enlaceStrava(r.id)]});
+  };
+
+  // Lista de salidas medidas, de la más reciente a la más antigua: más fácil de tocar.
+  dash.draw('dur_lista', (el) => {
+    const D = dash.data('durabilidad').data;
+    el.replaceChildren();
+    if (!D) { el.hidden = true; return; }
+    el.hidden = false;
+    const filas = [...D.filas].reverse();
+    const fila = (r) => {
+      const li = P.nodo('li', 'pe-dur-fila');
+      const izq = P.nodo('div');
+      izq.append(P.nodo('b', null, r.nombre), P.nodo('span', 'pe-s', `${P.fFecha(P.parse(r.fecha))} · ${P.f1(r.horas)} h · ${P.fInt(r.kj)} kJ`));
+      const der = P.nodo('div', 'pe-dur-pct');
+      for (const [k, , c] of DUR_C) {
+        const v = P.nodo('span', durCls(r[k]?.pct), r[k] ? `${P.f1(r[k].pct).replace(/,0$/, '')} %` : '—');
+        v.style.boxShadow = `inset 0 -2px 0 ${c}`;
+        der.append(v);
+      }
+      li.append(izq, der);
+      P.filaActiva(li, () => fichaDur(r));
+      return li;
+    };
+    const ul = P.nodo('ul', 'pe-dur-lista');
+    for (const r of filas.slice(0, 6)) ul.append(fila(r));
+    el.append(ul);
+    if (filas.length > 6) {
+      const det = P.nodo('details', 'pe-dur-mas');
+      det.append(P.nodo('summary', null, `Ver las ${P.fInt(filas.length)} salidas`));
+      const ul2 = P.nodo('ul', 'pe-dur-lista');
+      for (const r of filas.slice(6)) ul2.append(fila(r));
+      det.append(ul2);
+      el.append(det);
+    }
   });
 
   dash.draw('dur_nota', (el) => {
