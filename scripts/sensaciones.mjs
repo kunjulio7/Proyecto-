@@ -4,13 +4,13 @@
 //   rpe      lo dura que se te hizo la sesión (10 = al límite)
 //   piernas  cómo tenías las piernas (10 = frescas, 1 = muertas)
 //   sueño    cómo dormiste la noche anterior (10 = genial); con "h" son horas dormidas
-//   ánimo    ganas / cabeza (10 = a tope)
+//   ánimo    ganas / cabeza / energía (10 = a tope)
 
 const CLAVES = [
   ['rpe', String.raw`rpe|esfuerzo(?:\s+percibido)?|dureza`],
   ['piernas', String.raw`piernas?|patas|legs`],
   ['sueno', String.raw`sue[ñn]o|dorm[ií](?:do)?|sleep`],
-  ['animo', String.raw`[áa]nimo|moral|motivaci[oó]n|ganas`]
+  ['animo', String.raw`[áa]nimo|moral|motivaci[oó]n|ganas|energ[íi]a`]
 ];
 const VALOR = String.raw`\s*[:=\-]?\s*(\d{1,2}(?:[.,]\d)?)(?:\s*\/\s*(5|10)\b)?(\s*(?:h\b|horas?\b|hrs?\b|min\b|minutos\b|km\b|w\b|%|'))?`;
 const RES = CLAVES.map(([k, re]) => [k, new RegExp(String.raw`(?<![\p{L}\d])(?:${re})(?![\p{L}])${VALOR}`, 'giu')]);
