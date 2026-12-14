@@ -460,6 +460,14 @@ body.pe-con-ficha{overflow:hidden}
 .pe-sensform #sens-msg:empty{display:none}
 .pe-linkbtn{background:none;border:0;padding:0;color:var(--muted);text-decoration:underline;font:inherit;cursor:pointer}
 
+/* Simulacros */
+.pe-sim-lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}
+.pe-sim{border:1px solid var(--line);border-radius:var(--r-md);padding:10px 12px;background:var(--panel-2)}
+.pe-sim p{margin:4px 0 0}
+.pe-sim-top{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.pe-sim-top b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.pe-sim-nota{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+@media (max-width:420px){.pe-sim-lista{grid-template-columns:1fr}}
 /* Semáforo del día */
 .pe-semaforo{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:var(--r-md);padding:12px 14px;margin:6px 0 8px;background:var(--panel-2)}
 .pe-semaforo p{margin:3px 0 0}

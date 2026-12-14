@@ -40,3 +40,19 @@ test('durabilidad: potencia tras 2.000 y 3.000 kJ', async () => {
   assert.equal(d.k3000, undefined);   // 3.060 kJ al final: no quedan 5 min por delante
   assert.equal(durabilidad([0, 1, 2], [100, 100, 100]), null);
 });
+
+test('ritmo en las subidas: primera y segunda mitad', async () => {
+  const {ritmoSubidas} = await import('../scripts/analisis.mjs');
+  // 2 h: llano a 150 W y subidas al 6 % a 240 W (1ª mitad) y 200 W (2ª mitad), 20 min cada una.
+  const t = [], w = [], alt = [], dist = [];
+  let a = 0, d = 0;
+  for (let i = 0; i < 7200; i++) {
+    const sube = (i >= 1200 && i < 2400) || (i >= 4800 && i < 6000);
+    const v = sube ? 4 : 9;
+    t.push(i); w.push(sube ? (i < 3600 ? 240 : 200) : 150); dist.push(d); alt.push(a);
+    d += v; if (sube) a += v * 0.06;
+  }
+  const r = ritmoSubidas(t, w, alt, dist);
+  assert.ok(Math.abs(r.s1 - 240) <= 6, String(r.s1)); assert.ok(Math.abs(r.s2 - 200) <= 6, String(r.s2));
+  assert.equal(ritmoSubidas([0, 1], [100, 100], [0, 0], [0, 5]), null);
+});

@@ -228,6 +228,38 @@
     }
   });
 
+  // Simulacros: cada salida de 4 h o más, puntuada frente al plan de la Gigante.
+  //   Ritmo: potencia media en las subidas de la primera mitad, con techo de 215–225 W,
+  //          y cuánto cae en la segunda mitad.
+  //   Comida: gramos de hidratos por hora anotados en Strava («hc 85 g/h» o «hc 300 g»),
+  //          objetivo 80–90 g/h.
+  const GIGANTE = {techo: [215, 225], hc: [80, 90]};
+  P.GIGANTE = GIGANTE;
+  dash.calc('simulacros', {
+    inputs: ['detalles', 'todas', 'sensaciones'],
+    fn: (detalles, todas, S) => {
+      const porId = new Map(todas.map((a) => [a.id, a]));
+      const notas = new Map((Array.isArray(S) ? S : []).map((s) => [s.id, s]));
+      const desde = addDias(dash.hoyLocal(), -365);
+      const filas = detalles.filter((d) => d.sim && d.fecha.slice(0, 10) >= desde && porId.has(d.id)).map((d) => {
+        const a = porId.get(d.id), n = notas.get(d.id) || {};
+        const s1 = d.sim.s1, s2 = d.sim.s2;
+        const caida = s1 && s2 ? Math.round((1 - s2 / s1) * 100) : null;
+        let ritmo = null;
+        if (s1 != null) {
+          ritmo = s1 <= GIGANTE.techo[1] ? 5 : s1 <= GIGANTE.techo[1] + 10 ? 3 : 1;
+          if (caida != null && caida > 15) ritmo = Math.max(0, ritmo - 2);
+          else if (caida != null && caida > 8) ritmo = Math.max(0, ritmo - 1);
+        }
+        const hc = n.hc_gh ?? (n.hc_g && a.horas ? Math.round(n.hc_g / a.horas) : null);
+        const comida = hc == null ? null : hc >= GIGANTE.hc[0] ? 5 : hc >= 65 ? 3 : 1;
+        const nota = ritmo == null && comida == null ? null : Math.round(((ritmo ?? comida) + (comida ?? ritmo)) * 10) / 10;
+        return {id: d.id, fecha: d.fecha, nombre: a.nombre, horas: a.horas, desnivel: a.desnivel_m, s1, s2, caida, hc, ritmo, comida, nota};
+      }).sort((a, b) => b.fecha.localeCompare(a.fecha));
+      return filas.length ? {filas, ultimo: filas[0]} : null;
+    }
+  });
+
   // ---------- Sensaciones (rpe, piernas, sueño, ánimo de la descripción de Strava) -------
   // Día a día de las últimas 8 semanas con la carga, medias de 7 y 28 días y avisos.
   const SENS = ['rpe', 'piernas', 'sueno', 'animo'];

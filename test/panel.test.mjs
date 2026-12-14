@@ -269,6 +269,20 @@ test('durabilidad: % de la potencia fresca de los 90 días previos', () => {
   assert.equal(panel('2026-12-01T12:00:00', {...base, actividades: acts, detalles: [detalles[0]]}).data('durabilidad').data, null);
 });
 
+test('simulacros: ritmo frente al techo y comida frente a 80–90 g/h', () => {
+  const acts = [act('l1', '2026-11-20T08:00:00', {horas: 5}), act('l2', '2026-11-27T08:00:00', {horas: 4})];
+  const detalles = [
+    {id: 'l1', fecha: '2026-11-20T08:00:00', sim: {s1: 222, s2: 215}},
+    {id: 'l2', fecha: '2026-11-27T08:00:00', sim: {s1: 245, s2: 190}}
+  ];
+  const sensaciones = [{id: 'l1', fecha: '2026-11-20T08:00:00', hc_g: 425}, {id: 'l2', fecha: '2026-11-27T08:00:00', hc_gh: 55}];
+  const D = panel('2026-12-01T12:00:00', {...base, actividades: acts, detalles, sensaciones}).data('simulacros').data;
+  assert.equal(D.filas[0].id, 'l2');
+  const [l2, l1] = D.filas;
+  assert.equal(l1.hc, 85); assert.equal(l1.ritmo, 5); assert.equal(l1.comida, 5); assert.equal(l1.nota, 10);
+  assert.equal(l2.caida, 22); assert.equal(l2.ritmo, 0); assert.equal(l2.comida, 1); assert.equal(l2.nota, 1);
+});
+
 test('semáforo: rojo con piernas muy flojas, verde con buenas notas, ámbar con dos señales flojas', () => {
   const acts = historial();   // carga estable: solo cuentan las notas
   const sem = (s) => panel('2026-12-01T12:00:00', {...base, actividades: acts, sensaciones: s}).data('semaforo').data;

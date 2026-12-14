@@ -103,3 +103,28 @@ export function durabilidad(tiempos, vatios) {
   }
   return out;
 }
+
+// Ritmo en las subidas: potencia media en las subidas (pendiente ≥ 3 % medida sobre
+// 100 m) de la primera y de la segunda mitad de la salida, por tiempo en movimiento.
+// {s1, s2, t1, t2} en W y segundos; null en una mitad con menos de 10 min de subida.
+export function ritmoSubidas(tiempos, vatios, altitud, distancia) {
+  const n = tiempos.length;
+  if (n < 2 || [vatios, altitud, distancia].some((x) => !x || x.length !== n)) return null;
+  const dt = (i) => (i + 1 < n ? Math.min(tiempos[i + 1] - tiempos[i], 10) : 1);
+  let total = 0;
+  for (let i = 0; i < n; i++) total += dt(i);
+  const acc = [[0, 0], [0, 0]];
+  let t = 0, j = 0;
+  for (let i = 0; i < n; i++) {
+    const d = dt(i), k = t < total / 2 ? 0 : 1;
+    t += d;
+    if (j < i) j = i;
+    while (j < n - 1 && distancia[j] - distancia[i] < 100) j++;
+    const dd = distancia[j] - distancia[i];
+    if (dd < 80 || (altitud[j] - altitud[i]) / dd < 0.03) continue;
+    acc[k][0] += d; acc[k][1] += (Number(vatios[i]) || 0) * d;
+  }
+  const med = ([s, w]) => (s >= 600 ? Math.round(w / s) : null);
+  const out = {s1: med(acc[0]), s2: med(acc[1]), t1: Math.round(acc[0][0]), t2: Math.round(acc[1][0])};
+  return out.s1 == null && out.s2 == null ? null : out;
+}
