@@ -267,6 +267,8 @@ test('durabilidad: % de la potencia fresca de los 90 días previos', () => {
   assert.equal(D.filas[0].k2.pct, 90); assert.equal(D.filas[0].k3.pct, 85); assert.equal(D.filas[0].k2.w, 270);
   assert.equal(D.k2.mejor8, 90);
   assert.equal(panel('2026-12-01T12:00:00', {...base, actividades: acts, detalles: [detalles[0]]}).data('durabilidad').data, null);
+});
+
 test('semáforo: rojo con piernas muy flojas, verde con buenas notas, ámbar con dos señales flojas', () => {
   const acts = historial();   // carga estable: solo cuentan las notas
   const sem = (s) => panel('2026-12-01T12:00:00', {...base, actividades: acts, sensaciones: s}).data('semaforo').data;
