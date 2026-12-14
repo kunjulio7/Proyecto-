@@ -5,12 +5,7 @@
 #        fondo largo, fondo medio, simulacro, activacion
 # Los días con ajuste se mantienen y el resto de la semana se recalcula alrededor.
 # La línea «# revisado: AAAA-MM-DD» marca la última revisión semanal (el panel la muestra).
-# revisado: 2026-12-07
-2026-12-09 | recuperacion | 1
-2026-12-10 | sweet spot | 1,5
-2026-12-11 | descanso
-2026-12-12 | fondo largo | 3,5
-2026-12-13 | recuperacion | 1
+# revisado: 2026-12-14
 2026-12-14 | descanso
 2026-12-15 | z2 | 1,5
 2026-12-16 | sweet spot | 2
