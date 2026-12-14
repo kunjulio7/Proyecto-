@@ -39,10 +39,21 @@ export function leerSensaciones(texto = '') {
   return Object.keys(out).length ? out : null;
 }
 
+// Comida en la salida: "hc 85 g/h", "hidratos: 300 g", "carbs 90g/h". Con g/h queda
+// en hc_gh; con gramos totales, en hc_g (el panel lo divide por las horas).
+const RE_HC = /(?<![\p{L}])(?:hc|hidratos|carbohidratos|carbos?|carbs)\s*[:=\-]?\s*(\d{2,4})\s*(g\s*\/\s*h|gr?\b|gramos)/iu;
+export function leerHidratos(texto = '') {
+  const t = String(texto).split(/\r?\n/).filter((l) => !/Intervals\s*icu|ColQuest/iu.test(l)).join('\n');
+  const m = t.match(RE_HC);
+  if (!m) return null;
+  const v = Number(m[1]);
+  return /\//.test(m[2]) ? (v >= 10 && v <= 200 ? {hc_gh: v} : null) : (v >= 20 && v <= 3000 ? {hc_g: v} : null);
+}
+
 // Combina lo escrito en la descripción con el esfuerzo percibido que se marca en la app
 // de Strava (1–10); lo escrito manda.
 export function sensaciones(desc, rpeStrava) {
-  const s = leerSensaciones(desc || '') || {};
+  const s = {...(leerSensaciones(desc || '') || {}), ...(leerHidratos(desc || '') || {})};
   const p = Number(rpeStrava);
   if (s.rpe == null && p >= 1 && p <= 10) s.rpe = p;
   return Object.keys(s).length ? s : null;

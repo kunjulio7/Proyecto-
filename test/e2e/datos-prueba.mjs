@@ -37,7 +37,8 @@ export function datosPrueba({hoy = '2026-12-01', anios = 4, vacio = false} = {})
       const kj = Math.round((np - 15) * horas * 3.6);
       const dur = kj >= 2000 ? {kj, k2000: {300: Math.round(curva[300] * (0.82 + rnd() * 0.12)), 1200: Math.round(curva[1200] * (0.85 + rnd() * 0.12))},
         ...(kj >= 3000 ? {k3000: {300: Math.round(curva[300] * (0.78 + rnd() * 0.12)), 1200: Math.round(curva[1200] * (0.8 + rnd() * 0.12))}} : {})} : null;
-      detalles.push({id, fecha, deporte, curva, zfc: [0.1, 0.5, 0.3, 0.08, 0.02].map((p) => Math.round(p * horas * 3600)), zw, dec: horas >= 1 ? r2(1 + rnd() * 8) : null, dur, v: 2});
+      detalles.push({id, fecha, deporte, curva, zfc: [0.1, 0.5, 0.3, 0.08, 0.02].map((p) => Math.round(p * horas * 3600)), zw, dec: horas >= 1 ? r2(1 + rnd() * 8) : null, dur, sim: horas >= 4 ? {s1: Math.round(205 + rnd() * 40), s2: Math.round(180 + rnd() * 35), t1: 2400, t2: 2000} : null, v: 2});
+      if (horas >= 4 && rnd() < 0.6) sens.push({id, fecha, hc_gh: Math.round(50 + rnd() * 40)});
     }
     if (d >= new Date(fin - 90 * 864e5) && rnd() < 0.6) sens.push({id, fecha, rpe: 3 + Math.floor(rnd() * 6), piernas: 3 + Math.floor(rnd() * 6), ...(rnd() < 0.5 ? {sueno: 5 + Math.floor(rnd() * 4)} : {sueno_h: 6 + Math.floor(rnd() * 3)})});
     if (acts.at(-1).prs) segmentos.push({segmento: 'Puerto de prueba', segmento_id: '77', tiempo_s: 600 + Math.floor(rnd() * 200), distancia_m: 3200, pendiente: 6.1, pr_rank: 1, kom_rank: null, actividad: id, actividad_nombre: acts.at(-1).nombre, fecha});

@@ -743,6 +743,39 @@
     el.textContent = 'Cuanto más cerca del 100 %, menos te «apagas» al final. En la Gigante gastas unos 7.000 kJ, así que es clave que estos números suban hacia el 95 % según alargas los fondos.' + (D ? ` ${P.fInt(D.filas.length)} salidas medidas.` : '');
   });
 
+  // Simulacros: una ficha por salida larga con su nota, ritmo y comida.
+  const simCls = (p) => (p == null ? '' : p >= 4 ? 'pe-ok' : p >= 2.5 ? 'pe-warn' : 'pe-bad');
+  P.fraseRitmo = (r) => {
+    if (r.s1 == null) return 'Ritmo: sin subidas largas en la primera mitad.';
+    const [lo, hi] = P.GIGANTE.techo;
+    const base = r.s1 <= hi ? `${r.s1} W en las subidas de la primera mitad: dentro del techo (${lo}–${hi} W).` : `${r.s1} W en las subidas de la primera mitad: ${r.s1 - hi} W por encima del techo (${lo}–${hi} W).`;
+    return `Ritmo: ${base}${r.caida != null ? r.caida > 15 ? ` Al final bajaste un ${r.caida} %: te fundiste.` : r.caida > 8 ? ` Al final bajaste un ${r.caida} %.` : ' Aguantaste hasta el final.' : ''}`;
+  };
+  P.fraseComida = (r) => {
+    const [lo, hi] = P.GIGANTE.hc;
+    if (r.hc == null) return 'Comida: sin anotar. Escribe en Strava «hc 85 g/h» o los gramos totales («hc 300 g»).';
+    return `Comida: ${r.hc} g/h${r.hc >= lo ? ` (objetivo ${lo}–${hi}). Bien.` : `. Te faltan ${lo - r.hc} g/h para el objetivo (${lo}–${hi}).`}`;
+  };
+  dash.draw('simulacros', (el) => {
+    const D = dash.data('simulacros').data;
+    if (!D) return nada(el, 'Aún no hay salidas de 4 h o más con potencia y altitud en el último año. Aparecerán aquí tras el próximo fondo largo; las antiguas se van leyendo poco a poco.');
+    el.replaceChildren();
+    const lista = P.nodo('div', 'pe-sim-lista');
+    for (const r of D.filas.slice(0, 6)) {
+      const c = P.nodo('div', 'pe-sim');
+      const top = P.nodo('div', 'pe-sim-top');
+      top.append(P.nodo('b', null, r.nombre), P.nodo('span', `pe-sim-nota ${simCls(r.nota / 2)}`, r.nota == null ? '—' : `${P.f1(r.nota * 1).replace(/,0$/, '')} / 10`));
+      c.append(top, P.nodo('p', 'pe-s', `${P.fFecha(P.parse(r.fecha))} · ${P.f1(r.horas)} h · ${P.fInt(r.desnivel)} m`));
+      c.append(P.nodo('p', `pe-s ${simCls(r.ritmo)}`, P.fraseRitmo(r)), P.nodo('p', `pe-s ${r.hc == null ? '' : simCls(r.comida)}`, P.fraseComida(r)));
+      lista.append(c);
+    }
+    el.append(lista);
+  });
+  dash.draw('sim_nota', (el) => {
+    const D = dash.data('simulacros').data;
+    el.textContent = D ? `${P.fInt(D.filas.length)} salidas largas en el último año${D.filas.length > 6 ? ' (se ven las 6 últimas)' : ''}. La nota es la media de ritmo y comida (5 + 5); si falta una de las dos, cuenta la otra.` : '';
+  });
+
   // Sensaciones frente a la carga de las últimas 8 semanas.
   const SENS_C = [['rpe', 'Esfuerzo (RPE)', 'var(--c-fatiga)'], ['piernas', 'Piernas', 'var(--c-forma)'], ['sueno', 'Sueño', 'var(--cat-4)']];
   const fS = (x) => (x == null ? '—' : P.f1(x).replace(/,0$/, ''));
