@@ -692,6 +692,57 @@
     });
   });
 
+  // Durabilidad: % de la potencia fresca que mantienes tras 2.000 y 3.000 kJ.
+  const DUR_C = [['k2', 'Tras 2.000 kJ', 'var(--accent)'], ['k3', 'Tras 3.000 kJ', 'var(--cat-4)']];
+  const durCls = (p) => (p == null ? '' : p >= 95 ? 'pe-ok' : p >= 88 ? '' : 'pe-warn');
+  dash.draw('dur_tiles', (el) => {
+    const D = dash.data('durabilidad').data;
+    el.replaceChildren();
+    if (!D) { el.hidden = true; return; }
+    el.hidden = false;
+    for (const [k, nom, c] of DUR_C) {
+      const r = D[k], u = r?.ultimo?.[k];
+      const st = stat(nom, u ? P.f1(u.pct).replace(/,0$/, '') : '—', u ? '%' : '', u ? `${u.w} W en ${u.dur === 1200 ? '20' : '5'} min · ${P.fFecha(P.parse(r.ultimo.fecha))}${r.mejor8 != null ? ` · mejor en 8 semanas: ${P.f1(r.mejor8).replace(/,0$/, '')} %` : ''}` : 'Aún sin salidas tan largas', durCls(u?.pct));
+      st.style.boxShadow = `inset 3px 0 0 ${c}`;
+      el.append(st);
+    }
+  });
+
+  dash.draw('durabilidad', (el) => {
+    const D = dash.data('durabilidad').data;
+    if (!D) return nada(el, 'Aún no hay salidas con potencia en las que hayas pasado de 2.000 kJ (unas 3–4 h). Aparecerán aquí tras la próxima salida larga; las antiguas se van leyendo poco a poco.');
+    const rows = D.filas.map((r) => ({...r, d: P.parse(r.fecha)}));
+    const W = el.clientWidth, H = alto(el, 200), mg = {t: 12, r: 10, b: 24, l: 40};
+    const fin = new Date(P.parse(dash.hoyLocal()).getTime() + 864e5), ini = new Date(fin.getTime() - 366 * 864e5);
+    const x = d3.scaleUtc([ini, fin], [mg.l, W - mg.r]);
+    const vals = rows.flatMap((r) => [r.k2?.pct, r.k3?.pct]).filter((v) => v != null);
+    const y = d3.scaleLinear([Math.min(75, d3.min(vals) - 2), Math.max(102, d3.max(vals) + 2)], [H - mg.b, mg.t]).nice();
+    const svg = svgDe(W, H, 'Durabilidad: potencia tras 2.000 y 3.000 kJ frente a la potencia fresca');
+    rejilla(svg, y, y.ticks(4), mg.l, W - mg.r, (d) => d + ' %');
+    svg.append('rect').attr('x', mg.l).attr('width', W - mg.l - mg.r).attr('y', y(y.domain()[1])).attr('height', Math.max(0, y(95) - y(y.domain()[1]))).style('fill', 'var(--ok)').style('fill-opacity', 0.07);
+    svg.append('line').attr('x1', mg.l).attr('x2', W - mg.r).attr('y1', y(95)).attr('y2', y(95)).style('stroke', 'var(--ok)').style('stroke-dasharray', '4 4');
+    svg.append('text').attr('class', 'halo').attr('x', W - mg.r).attr('y', y(95) - 5).attr('text-anchor', 'end').text('95 %: aguantas muy bien');
+    for (const [k, , c] of DUR_C) {
+      const pts = rows.filter((r) => r[k]);
+      if (pts.length > 1) svg.append('path').attr('d', d3.line().x((r) => x(r.d)).y((r) => y(r[k].pct)).curve(d3.curveMonotoneX)(pts)).style('fill', 'none').style('stroke', c).style('stroke-width', 1.5).style('stroke-opacity', 0.5);
+      svg.append('g').selectAll('circle').data(pts).join('circle').attr('cx', (r) => x(r.d)).attr('cy', (r) => y(r[k].pct)).attr('r', (r) => 2.5 + Math.min(4, r.horas / 1.5)).style('fill', c).style('fill-opacity', 0.85).style('stroke', 'var(--panel)').style('stroke-width', 1);
+    }
+    ejeX(svg, d3.utcMonth.range(ini, fin).filter((d, i) => W >= 560 || i % 2 === 0), (d) => x(d) + 2, H - 6, (d) => MES[d.getUTCMonth()], 'start');
+    el.replaceChildren(svg.node());
+    const t = tipDe(el);
+    interactivo(svg, t, (px) => {
+      const r = rows.reduce((b, q) => (Math.abs(x(q.d) - px) < Math.abs(x(b.d) - px) ? q : b), rows[0]);
+      const f = [[null, P.fFecha(r.d), `${P.f1(r.horas)} h · ${P.fInt(r.kj)} kJ`]];
+      for (const [k, nom, c] of DUR_C) if (r[k]) f.push([c, nom, `${P.f1(r[k].pct)} % (${r[k].w} W en ${r[k].dur === 1200 ? '20' : '5'} min)`]);
+      tipVer(t, el, x(r.d), mg.t, r.nombre, f);
+    });
+  });
+
+  dash.draw('dur_nota', (el) => {
+    const D = dash.data('durabilidad').data;
+    el.textContent = 'Cuanto más cerca del 100 %, menos te «apagas» al final. En la Gigante gastas unos 7.000 kJ, así que es clave que estos números suban hacia el 95 % según alargas los fondos.' + (D ? ` ${P.fInt(D.filas.length)} salidas medidas.` : '');
+  });
+
   // Sensaciones frente a la carga de las últimas 8 semanas.
   const SENS_C = [['rpe', 'Esfuerzo (RPE)', 'var(--c-fatiga)'], ['piernas', 'Piernas', 'var(--c-forma)'], ['sueno', 'Sueño', 'var(--cat-4)']];
   const fS = (x) => (x == null ? '—' : P.f1(x).replace(/,0$/, ''));

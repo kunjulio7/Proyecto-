@@ -200,6 +200,34 @@
     }
   });
 
+  // Durabilidad: potencia de 20 min (o 5 min) que aún sacas tras 2.000 y 3.000 kJ, en %
+  // de tu mejor potencia fresca de los 90 días anteriores a esa salida. Último año.
+  dash.calc('durabilidad', {
+    inputs: ['detalles', 'todas'],
+    fn: (detalles, todas) => {
+      const porId = new Map(todas.map((a) => [a.id, a]));
+      const desde = addDias(dash.hoyLocal(), -365);
+      const curvas = detalles.filter((d) => d.curva).map((d) => ({f: d.fecha.slice(0, 10), c: d.curva}));
+      const ref = (f, dur) => { const f0 = addDias(f, -90); let b = 0; for (const x of curvas) if (x.f >= f0 && x.f <= f) b = Math.max(b, x.c[dur] || 0); return b || null; };
+      const pct = (k, f) => {
+        if (!k) return null;
+        const dur = k[1200] ? 1200 : k[300] ? 300 : null, r = dur && ref(f, dur);
+        return r ? {w: k[dur], dur, pct: Math.round(k[dur] / r * 1000) / 10} : null;
+      };
+      const filas = detalles.filter((d) => d.dur?.k2000 && d.fecha.slice(0, 10) >= desde && porId.has(d.id)).map((d) => {
+        const a = porId.get(d.id), f = d.fecha.slice(0, 10);
+        return {id: d.id, fecha: d.fecha, nombre: a.nombre, horas: a.horas, kj: d.dur.kj, k2: pct(d.dur.k2000, f), k3: pct(d.dur.k3000, f)};
+      }).filter((r) => r.k2).sort((a, b) => a.fecha.localeCompare(b.fecha));
+      if (!filas.length) return null;
+      const hace8 = addDias(dash.hoyLocal(), -56);
+      const res = (k) => {
+        const xs = filas.filter((r) => r[k]), rec = xs.filter((r) => r.fecha.slice(0, 10) >= hace8);
+        return xs.length ? {ultimo: xs[xs.length - 1], mejor8: rec.length ? Math.max(...rec.map((r) => r[k].pct)) : null} : null;
+      };
+      return {filas, k2: res('k2'), k3: res('k3')};
+    }
+  });
+
   // ---------- Sensaciones (rpe, piernas, sueño, ánimo de la descripción de Strava) -------
   // Día a día de las últimas 8 semanas con la carga, medias de 7 y 28 días y avisos.
   const SENS = ['rpe', 'piernas', 'sueno', 'animo'];

@@ -18,7 +18,7 @@ import {writeFileSync, readFileSync, existsSync, mkdirSync} from 'node:fs';
 import {join, dirname} from 'node:path';
 import {cifrar, cifrarPanel, descifrar, aColumnas, deColumnas} from './cifrado.mjs';
 import {necesita, pedirToken, leerRefreshToken, guardarRefreshToken, api, uso, quedaTiempo, LimiteStrava} from './strava.mjs';
-import {curvaPotencia, tiempoEnZonas, zonasPotencia, desacoplamiento} from './analisis.mjs';
+import {curvaPotencia, tiempoEnZonas, zonasPotencia, desacoplamiento, durabilidad} from './analisis.mjs';
 import {notas, leerPuesto} from './carreras.mjs';
 import {sensaciones} from './sensaciones.mjs';
 import {clavePublica, leerSensacionesChat} from './sensaciones-chat.mjs';
@@ -198,7 +198,9 @@ for (const a of actividades) {
   // También se vuelven a pedir las salidas con potencia si cambian tus zonas (al cambiar el
   // FTP), para que el tiempo en cada zona se calcule con las zonas nuevas.
   const det = cache.detalles[a.id];
-  if (a.ts >= ventanaStreams && (a.np != null || a.fc != null) && (det?.v !== DETALLE || (a.np != null && zonasKey && det.zz !== zonasKey))) tareas.push({tipo: 'streams', a});
+  // Las salidas largas con potencia leídas antes de medir la durabilidad se vuelven a pedir una vez.
+  const sinDur = det && det.dur === undefined && a.w && a.w * a.horas * 3.6 >= 1800;
+  if (a.ts >= ventanaStreams && (a.np != null || a.fc != null) && (det?.v !== DETALLE || sinDur || (a.np != null && zonasKey && det.zz !== zonasKey))) tareas.push({tipo: 'streams', a});
   if (a.ts >= ahora - DIAS_SEGMENTOS * 86400 && a.prs > 0 && !cache.revisadas[a.id]) tareas.push({tipo: 'segmentos', a});
 }
 const pendientesAntes = tareas.length;
@@ -223,9 +225,10 @@ try {
         if (e.status !== 404) errores++;
       }
       const tiempo = s.time?.data || [];
-      const det = {v: DETALLE, ...(zonasKey ? {zz: zonasKey} : {})};
+      const det = {v: DETALLE, dur: null, ...(zonasKey ? {zz: zonasKey} : {})};
       if (s.watts?.data?.length) {
         det.curva = curvaPotencia(tiempo, s.watts.data);
+        det.dur = durabilidad(tiempo, s.watts.data);
         if (zonasW.length) det.zw = tiempoEnZonas(tiempo, s.watts.data, zonasW);
         if (s.heartrate?.data?.length) det.dec = desacoplamiento(tiempo, s.watts.data, s.heartrate.data);
       }
@@ -284,7 +287,7 @@ const material = [...(atleta.bikes || []).map((g) => ({...g, tipo: 'Bici'})), ..
 
 const porId = cache.actividades;
 const detalles = Object.entries(cache.detalles).filter(([id, d]) => porId[id] && !porId[id].dup && (d.curva || d.zfc || d.zw))
-  .map(([id, d]) => ({id, fecha: porId[id].fecha, deporte: porId[id].deporte, curva: d.curva || null, zfc: d.zfc || null, zw: d.zw || null, dec: d.dec ?? null, v: d.v || 1}));
+  .map(([id, d]) => ({id, fecha: porId[id].fecha, deporte: porId[id].deporte, curva: d.curva || null, zfc: d.zfc || null, zw: d.zw || null, dec: d.dec ?? null, dur: d.dur?.k2000 ? d.dur : null, v: d.v || 1}));
 const segmentos = Object.entries(cache.segmentos).filter(([id]) => porId[id])
   .flatMap(([id, lista]) => lista.map((s) => ({...s, actividad: id, actividad_nombre: porId[id].nombre, fecha: porId[id].fecha})));
 
