@@ -296,3 +296,23 @@ test('semáforo: rojo con piernas muy flojas, verde con buenas notas, ámbar con
   const P = panel('2026-12-01T12:00:00', {...base, actividades: acts}).__ctx.window.pe;
   assert.match(P.fraseSemaforo('rojo', 'ss'), /Hoy no/); assert.match(P.fraseSemaforo('ambar', 'umbral'), /suavízala/); assert.match(P.fraseSemaforo('verde', 'z2'), /tal cual/);
 });
+
+test('potencia por temporada: eFTP, durabilidad y simulacros siguen el año elegido', () => {
+  const acts = [act('v', '2025-06-10T08:00:00', {horas: 5}), act('n', '2026-11-20T08:00:00', {horas: 5})];
+  const detalles = [
+    {id: 'v', fecha: '2025-06-10T08:00:00', curva: {300: 330, 1200: 300}, dur: {kj: 3200, k2000: {300: 300, 1200: 270}}, sim: {s1: 230, s2: 200}},
+    {id: 'n', fecha: '2026-11-20T08:00:00', curva: {300: 320, 1200: 290}, dur: {kj: 3200, k2000: {300: 300, 1200: 261}}, sim: {s1: 220, s2: 215}}
+  ];
+  const D = {...base, actividades: acts, detalles, ftp_hist: [{desde: '2025-01-01', ftp: 280}, {desde: '2026-03-01', ftp: 300}]};
+  const d = panel('2026-12-01T12:00:00', D);
+  d.setParams({inicio: '2025-01-01T00:00:00', fin: '2025-12-31T23:59:59'});
+  assert.equal(d.data('eftp').data.anio, 2025); assert.equal(d.data('eftp').data.p20, 300);
+  assert.deepEqual(d.data('durabilidad').data.filas.map((r) => r.id), ['v']);
+  assert.deepEqual(d.data('simulacros').data.filas.map((r) => r.id), ['v']);
+  assert.equal(d.data('ftp_anio').data, 280);
+  d.setParams({inicio: '2024-01-01T00:00:00', fin: '2024-12-31T23:59:59'});
+  assert.equal(d.data('durabilidad').data, null); assert.equal(d.data('eftp').data, null);
+  d.setParams({inicio: '2026-01-01T00:00:00', fin: '2026-12-31T23:59:59'});
+  assert.deepEqual(d.data('durabilidad').data.filas.map((r) => r.id), ['n']);
+  assert.equal(d.data('ftp_anio').data, 300);
+});

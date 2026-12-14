@@ -481,7 +481,7 @@
     const b = document.createElement('b'); b.textContent = P.fInt(r.km_28d_prev) + ' km'; b.dataset.source = 'resumen'; b.dataset.field = 'km_28d_prev'; b.dataset.row = '0';
     el.append(s, ' frente a las 4 anteriores (', b, ')');
   });
-  dash.draw('ftp', (el) => { const Z = dash.data('zonas'); Z.status === 'ok' && Z.data[0]?.ftp ? el.textContent = P.fInt(Z.data[0].ftp) : el.textContent = '—'; });
+  dash.draw('ftp', (el) => { const f = dash.data('ftp_anio').data; el.textContent = f ? P.fInt(f) : '—'; });
   dash.draw('wkg', (el) => { const w = dash.data('wkg'); w.status === 'ok' && w.data != null ? el.textContent = P.f2(w.data) : el.textContent = '—'; });
 
   // ---------- Historial ----------
@@ -658,8 +658,11 @@
     const r = C.status === 'ok' && C.data && C.data[0];
     el.replaceChildren();
     if (!r) return;
+    if (!r.n_temporada && P.year() < 2025) { el.append(P.sinPotencia('')); return; }
     el.append(`Calculada con ${r.n_temporada} salidas con potencia de ${P.year()} y ${r.n_anterior} de ${P.year() - 1}${r.en_curso ? ` (${r.n_reciente} en las últimas 6 semanas)` : ''}.`);
-    if (E && r.en_curso) {
+    if (E && E.pasado) {
+      el.append(' FTP estimado con tu mejor potencia de ', String(E.anio), ': ', P.nodo('b', null, `${E.eftp} W`), '.');
+    } else if (E && r.en_curso) {
       const b = P.nodo('b', null, `${E.eftp} W`);
       const aviso = !E.ftp ? '' : E.dif_pct >= 3 ? ` · está un ${E.dif_pct} % por encima: actualiza el FTP en Strava` : E.dif_pct <= -3 ? ' · por debajo, normal si no has hecho esfuerzos máximos últimamente' : ' · coincide';
       el.append(' FTP estimado con tus últimas semanas: ', b, E.ftp ? ` (en Strava tienes ${E.ftp} W${aviso}).` : '.');
@@ -692,6 +695,9 @@
     });
   });
 
+  // Mensaje para temporadas sin datos de potencia segundo a segundo.
+  const sinPotencia = (que) => (P.year() < 2025 ? `No hay datos de potencia segundo a segundo de ${P.year()}: solo se descargan desde 2025.` : `En ${P.year()} no hay ${que} con datos de potencia.`);
+  P.sinPotencia = sinPotencia;
   // Durabilidad: % de la potencia fresca que mantienes tras 2.000 y 3.000 kJ.
   const DUR_C = [['k2', 'Tras 2.000 kJ', 'var(--accent)'], ['k3', 'Tras 3.000 kJ', 'var(--cat-4)']];
   const durCls = (p) => (p == null ? '' : p >= 95 ? 'pe-ok' : p >= 88 ? '' : 'pe-warn');
@@ -710,10 +716,11 @@
 
   dash.draw('durabilidad', (el) => {
     const D = dash.data('durabilidad').data;
-    if (!D) return nada(el, 'Aún no hay salidas con potencia en las que hayas pasado de 2.000 kJ (unas 3–4 h). Aparecerán aquí tras la próxima salida larga; las antiguas se van leyendo poco a poco.');
+    if (!D) return nada(el, P.year() < new Date().getFullYear() ? sinPotencia('salidas en las que pasaras de 2.000 kJ') : 'Aún no hay salidas con potencia en las que hayas pasado de 2.000 kJ (unas 3–4 h). Aparecerán aquí tras la próxima salida larga.');
     const rows = D.filas.map((r) => ({...r, d: P.parse(r.fecha)}));
     const W = el.clientWidth, H = alto(el, 200), mg = {t: 12, r: 10, b: 24, l: 40};
-    const fin = new Date(P.parse(dash.hoyLocal()).getTime() + 864e5), ini = new Date(fin.getTime() - 366 * 864e5);
+    const [vIni, vFin] = P.ventanaLargas();
+    const ini = P.parse(vIni), fin = new Date(P.parse(vFin).getTime() + 864e5);
     const x = d3.scaleUtc([ini, fin], [mg.l, W - mg.r]);
     const vals = rows.flatMap((r) => [r.k2?.pct, r.k3?.pct]).filter((v) => v != null);
     const y = d3.scaleLinear([Math.min(75, d3.min(vals) - 2), Math.max(102, d3.max(vals) + 2)], [H - mg.b, mg.t]).nice();
@@ -809,7 +816,7 @@
   };
   dash.draw('simulacros', (el) => {
     const D = dash.data('simulacros').data;
-    if (!D) return nada(el, 'Aún no hay salidas de 4 h o más con potencia y altitud en el último año. Aparecerán aquí tras el próximo fondo largo; las antiguas se van leyendo poco a poco.');
+    if (!D) return nada(el, P.year() < new Date().getFullYear() ? sinPotencia('salidas de 4 h o más') : 'Aún no hay salidas de 4 h o más con potencia y altitud en los últimos 12 meses. Aparecerán aquí tras el próximo fondo largo.');
     el.replaceChildren();
     const lista = P.nodo('div', 'pe-sim-lista');
     for (const r of D.filas.slice(0, 6)) {
@@ -824,7 +831,7 @@
   });
   dash.draw('sim_nota', (el) => {
     const D = dash.data('simulacros').data;
-    el.textContent = D ? `${P.fInt(D.filas.length)} salidas largas en el último año${D.filas.length > 6 ? ' (se ven las 6 últimas)' : ''}. La nota es la media de ritmo y comida (5 + 5); si falta una de las dos, cuenta la otra.` : '';
+    el.textContent = D ? `${P.fInt(D.filas.length)} salidas largas ${P.year() < new Date().getFullYear() ? `en ${P.year()}` : 'en los últimos 12 meses'}${D.filas.length > 6 ? ' (se ven las 6 últimas)' : ''}. La nota es la media de ritmo y comida (5 + 5); si falta una de las dos, cuenta la otra.` : '';
   });
 
   // Sensaciones frente a la carga de las últimas 8 semanas.
@@ -908,7 +915,7 @@
     const Z = dash.data('zonas_sem'), k = P.metrics.zonas;
     if (Z.status !== 'ok' || !Z.data) return nada(el, 'Sin datos de zonas.');
     const rows = Z.data, nz = ZC[k].length;
-    if (!rows.some((r) => r[k].some((v) => v > 0))) return nada(el, k === 'zw' ? 'Aún no hay datos de potencia de estas semanas.' : 'Aún no hay datos de pulso de estas semanas.');
+    if (!rows.some((r) => r[k].some((v) => v > 0))) return nada(el, P.year() < 2025 ? `No hay datos segundo a segundo de ${P.year()}: solo se descargan desde 2025.` : k === 'zw' ? 'Aún no hay datos de potencia de estas semanas.' : 'Aún no hay datos de pulso de estas semanas.');
     const W = el.clientWidth, H = alto(el, 220), mg = {t: 12, r: 4, b: 24, l: 38};
     const x = d3.scaleBand(rows.map((r) => r.semana), [mg.l, W - mg.r]).padding(0.24);
     const stack = d3.stack().keys(d3.range(nz)).value((r, i) => r[k][i] || 0)(rows);
