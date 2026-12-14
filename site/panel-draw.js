@@ -745,7 +745,7 @@
       svg.select('.guide').attr('x1', cx(r)).attr('x2', cx(r)).attr('opacity', 1);
       const f = [[null, 'Carga', `${r.tss} TSS`]];
       for (const [k, nom, c] of SENS_C) f.push([c, nom, r[k] != null ? `${fS(r[k])} / 10` : '—']);
-      if (r.animo != null) f.push([null, 'Ánimo', `${fS(r.animo)} / 10`]);
+      if (r.animo != null) f.push([null, 'Ánimo / energía', `${fS(r.animo)} / 10`]);
       if (r.sueno_h != null) f.push([null, 'Horas de sueño', `${fS(r.sueno_h)} h`]);
       tipVer(t, el, cx(r), mg.t, P.fFecha(r.d), f);
     });
@@ -760,7 +760,7 @@
 
   dash.draw('sens_nota', (el) => {
     const S = dash.data('sens').data;
-    el.textContent = S && S.n ? `${P.fInt(S.n)} actividades con sensaciones en las últimas 6 semanas. Escríbelas en la descripción en Strava («rpe 7 · piernas 6 · sueño 8», de 1 a 10; piernas y sueño: 10 = genial). Si marcas el esfuerzo percibido en la app de Strava, también cuenta como rpe.` : '';
+    el.textContent = S && S.n ? `${P.fInt(S.n)} anotaciones de sensaciones en las últimas 8 semanas. Escríbelas en la descripción en Strava o mándalas por el chat («rpe 7 · piernas 6 · sueño 8», de 1 a 10; piernas y sueño: 10 = genial). Si marcas el esfuerzo percibido en la app de Strava, también cuenta como rpe.` : '';
   });
 
   dash.draw('resistencia_nota', (el) => {

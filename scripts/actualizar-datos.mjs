@@ -21,6 +21,7 @@ import {necesita, pedirToken, leerRefreshToken, guardarRefreshToken, api, uso, q
 import {curvaPotencia, tiempoEnZonas, zonasPotencia, desacoplamiento} from './analisis.mjs';
 import {notas, leerPuesto} from './carreras.mjs';
 import {sensaciones} from './sensaciones.mjs';
+import {clavePublica, leerSensacionesChat} from './sensaciones-chat.mjs';
 import {leerCalendario, leerFtp, conFtpStrava, leerSemana, leerAjustes, leerRevision} from './config.mjs';
 import {marcarDuplicadas} from './duplicadas.mjs';
 import {climaCarrera} from './clima.mjs';
@@ -296,7 +297,14 @@ const carreras = actividades.filter((a) => a.carrera && !a.dup).map((a) => {
 });
 
 const sens = Object.entries(cache.notas).filter(([id, n]) => n.s && porId[id] && !porId[id].dup)
-  .map(([id, n]) => ({id, fecha: porId[id].fecha, ...n.s})).sort((a, b) => a.fecha.localeCompare(b.fecha));
+  .map(([id, n]) => ({id, fecha: porId[id].fecha, ...n.s}));
+// Sensaciones mandadas por el chat (plan/sensaciones.cifrado). La clave pública no es
+// secreta: sirve para añadir líneas nuevas. En el log solo van recuentos.
+const rutaSensChat = new URL('../plan/sensaciones.cifrado', import.meta.url);
+const sensChat = leerSensacionesChat(clave, existsSync(rutaSensChat) ? readFileSync(rutaSensChat, 'utf8') : '');
+console.log(`Sensaciones del chat: ${sensChat.filas.length} días${sensChat.malas ? `, ${sensChat.malas} líneas sin descifrar` : ''}. Clave pública: ${clavePublica(clave)}`);
+sens.push(...sensChat.filas.filter((s) => s.fecha.slice(0, 10) >= new Date(Date.now() - 56 * 864e5).toISOString().slice(0, 10)));
+sens.sort((a, b) => a.fecha.localeCompare(b.fecha));
 
 const calendario = leerCalendario(process.env.PANEL_CARRERAS || '');
 const ftpHist = conFtpStrava(leerFtp(process.env.PANEL_FTP || '', ftp), cache.ftpStrava);

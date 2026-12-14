@@ -191,7 +191,7 @@
       const acts = [];
       for (const s of lista) {
         const f = s.fecha.slice(0, 10), a = porId.get(s.id), t = T.porId.get(s.id);
-        acts.push({...s, dia: f, nombre: a?.nombre || '', horas: a?.horas ?? null, tss: t?.tss ?? null, if: t?.if ?? null});
+        acts.push({...s, dia: f, nombre: a?.nombre || s.nombre || '', horas: a?.horas ?? null, tss: t?.tss ?? null, if: t?.if ?? null});
         const d = porDia.get(f);
         if (!d) continue;
         for (const k of SENS) if (s[k] != null) { (d['_' + k] ||= []).push(s[k]); }
