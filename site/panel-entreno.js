@@ -153,13 +153,19 @@
     inputs: ['detalles', 'zonas'],
     fn: (detalles, zonas) => {
       const ftp = Number(zonas[0]?.ftp) || null;
-      const est = (desde) => {
+      const est = (desde, hasta = '9999') => {
         const b = {300: 0, 1200: 0, 3600: 0}; let n = 0;
-        for (const a of detalles) if (a.curva && a.fecha.slice(0, 10) >= desde) { n++; for (const d in b) b[d] = Math.max(b[d], a.curva[d] || 0); }
+        for (const a of detalles) if (a.curva && a.fecha.slice(0, 10) >= desde && a.fecha.slice(0, 10) <= hasta) { n++; for (const d in b) b[d] = Math.max(b[d], a.curva[d] || 0); }
         if (!b[1200]) return null;
         const cp = b[300] ? (b[1200] * 1200 - b[300] * 300) / 900 : 0;
         return {eftp: Math.round(Math.max(0.95 * b[1200], Math.min(cp, b[1200]), b[3600])), p20: b[1200], p5: b[300], p60: b[3600], n};
       };
+      const y = P.year();
+      if (y < new Date().getFullYear()) {
+        // Temporada pasada: con lo mejor de ese año.
+        const r = est(`${y}-01-01`, `${y}-12-31`);
+        return r ? {...r, anio: y, pasado: true, ftp: null, dif_pct: null} : null;
+      }
       const d = (n) => { const x = new Date(); x.setDate(x.getDate() - n); return dash.hoyLocal(x); };
       const r = est(d(42)) || est(d(90));
       if (!r) return null;
@@ -200,13 +206,20 @@
     }
   });
 
+  // Ventana de las tarjetas de salidas largas: los últimos 12 meses en la temporada en
+  // curso (para ver la evolución hacia la carrera) y el año natural en las pasadas.
+  const ventana = () => {
+    const y = P.year(), hoy = dash.hoyLocal();
+    return y >= Number(hoy.slice(0, 4)) ? [addDias(hoy, -365), hoy] : [`${y}-01-01`, `${y}-12-31`];
+  };
+  P.ventanaLargas = ventana;
   // Durabilidad: potencia de 20 min (o 5 min) que aún sacas tras 2.000 y 3.000 kJ, en %
   // de tu mejor potencia fresca de los 90 días anteriores a esa salida. Último año.
   dash.calc('durabilidad', {
     inputs: ['detalles', 'todas'],
     fn: (detalles, todas) => {
       const porId = new Map(todas.map((a) => [a.id, a]));
-      const desde = addDias(dash.hoyLocal(), -365);
+      const [desde, hasta] = ventana();
       const curvas = detalles.filter((d) => d.curva).map((d) => ({f: d.fecha.slice(0, 10), c: d.curva}));
       const ref = (f, dur) => { const f0 = addDias(f, -90); let b = 0; for (const x of curvas) if (x.f >= f0 && x.f <= f) b = Math.max(b, x.c[dur] || 0); return b || null; };
       const pct = (k, f) => {
@@ -214,12 +227,12 @@
         const dur = k[1200] ? 1200 : k[300] ? 300 : null, r = dur && ref(f, dur);
         return r ? {w: k[dur], dur, pct: Math.round(k[dur] / r * 1000) / 10} : null;
       };
-      const filas = detalles.filter((d) => d.dur?.k2000 && d.fecha.slice(0, 10) >= desde && porId.has(d.id)).map((d) => {
+      const filas = detalles.filter((d) => d.dur?.k2000 && d.fecha.slice(0, 10) >= desde && d.fecha.slice(0, 10) <= hasta && porId.has(d.id)).map((d) => {
         const a = porId.get(d.id), f = d.fecha.slice(0, 10);
         return {id: d.id, fecha: d.fecha, nombre: a.nombre, horas: a.horas, kj: d.dur.kj, k2: pct(d.dur.k2000, f), k3: pct(d.dur.k3000, f)};
       }).filter((r) => r.k2).sort((a, b) => a.fecha.localeCompare(b.fecha));
       if (!filas.length) return null;
-      const hace8 = addDias(dash.hoyLocal(), -56);
+      const hace8 = addDias(hasta, -56);
       const res = (k) => {
         const xs = filas.filter((r) => r[k]), rec = xs.filter((r) => r.fecha.slice(0, 10) >= hace8);
         return xs.length ? {ultimo: xs[xs.length - 1], mejor8: rec.length ? Math.max(...rec.map((r) => r[k].pct)) : null} : null;
@@ -240,8 +253,8 @@
     fn: (detalles, todas, S) => {
       const porId = new Map(todas.map((a) => [a.id, a]));
       const notas = new Map((Array.isArray(S) ? S : []).map((s) => [s.id, s]));
-      const desde = addDias(dash.hoyLocal(), -365);
-      const filas = detalles.filter((d) => d.sim && d.fecha.slice(0, 10) >= desde && porId.has(d.id)).map((d) => {
+      const [desde, hasta] = ventana();
+      const filas = detalles.filter((d) => d.sim && d.fecha.slice(0, 10) >= desde && d.fecha.slice(0, 10) <= hasta && porId.has(d.id)).map((d) => {
         const a = porId.get(d.id), n = notas.get(d.id) || {};
         const s1 = d.sim.s1, s2 = d.sim.s2;
         const caida = s1 && s2 ? Math.round((1 - s2 / s1) * 100) : null;
