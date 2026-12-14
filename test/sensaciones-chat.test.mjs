@@ -14,3 +14,18 @@ test('sensaciones del chat: se cifran con la clave pública y solo las lee la co
   assert.equal(malas, 1);
   assert.deepEqual(filas.map((f) => [f.id, f.piernas, f.animo, f.sueno]), [['chat-2026-12-14', 2, 5, 6], ['chat-2026-12-15', 6, undefined, 7]]);
 });
+
+test('sensaciones del panel: lo que cifra el navegador lo descifra el workflow', async () => {
+  const {readFileSync} = await import('node:fs');
+  const vm = await import('node:vm');
+  const ctx = {window: {}, crypto: globalThis.crypto, btoa, atob, TextEncoder, TextDecoder, Uint8Array, String};
+  vm.createContext(ctx);
+  vm.runInContext(readFileSync(new URL('../site/panel-sensform.js', import.meta.url), 'utf8'), ctx);
+  const P = ctx.window.pe;
+  const texto = P.textoSens({dia: '2026-12-14', piernas: '2', energia: '5', sueno: '6', horas: '7,5'});
+  assert.equal(texto, '2026-12-14 | piernas 2 · energía 5 · dormí 7.5 h · sueño 6');
+  const linea = await P.cifrarSens(clavePublica('clave-x'), texto);
+  assert.equal(descifrarLinea('clave-x', linea), texto);
+  const {filas} = leerSensacionesChat('clave-x', linea);
+  assert.deepEqual([filas[0].piernas, filas[0].animo, filas[0].sueno, filas[0].sueno_h], [2, 5, 6, 7.5]);
+});

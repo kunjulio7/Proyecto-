@@ -450,3 +450,12 @@ body.pe-con-ficha{overflow:hidden}
 .pe-plan-chip-b{background:var(--ref);margin-left:6px}
 .pe-plan-esc-base td{font-weight:600}
 @media (min-width:1200px){.pe-hoy{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:28px}.pe-hoy>.pe-eyebrow,.pe-hoy>.pe-hoy-man{grid-column:1}.pe-hoy>.pe-hoy-sesion{grid-column:1}.pe-hoy>.pe-hoy-stats{grid-column:2;grid-row:1/span 3;align-self:start}.pe-hoy>.pe-alerta{grid-column:1/-1}}
+
+/* Formulario de sensaciones */
+.pe-sensform{margin-top:14px;border:1px solid var(--line);border-radius:var(--r-sm);padding:10px 14px;background:var(--panel-2)}
+.pe-sensform summary{cursor:pointer;font-weight:600;min-height:32px;display:flex;align-items:center}
+.pe-sensform-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;align-items:end;margin-top:10px}
+.pe-sensform-grid>p{grid-column:1/-1;margin:0}
+.pe-sensform .dash-select{width:100%;min-height:48px}
+.pe-sensform #sens-msg:empty{display:none}
+.pe-linkbtn{background:none;border:0;padding:0;color:var(--muted);text-decoration:underline;font:inherit;cursor:pointer}
