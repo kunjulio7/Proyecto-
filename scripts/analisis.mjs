@@ -79,3 +79,27 @@ export function desacoplamiento(tiempos, vatios, pulso) {
   if (!(ef[0] > 0)) return null;
   return Math.round((ef[0] - ef[1]) / ef[0] * 1000) / 10;
 }
+
+// Durabilidad: mejor potencia de 5 y 20 min que aún sacas después de haber gastado
+// 2.000 y 3.000 kJ en la salida. {kj, k2000: {300, 1200}, k3000: {...}}; solo aparecen
+// los umbrales a los que llegas con al menos 5 min de salida por delante.
+export function durabilidad(tiempos, vatios) {
+  const s = porSegundo(tiempos, vatios);
+  if (s.length < 600) return null;
+  const pre = new Float64Array(s.length + 1);
+  for (let i = 0; i < s.length; i++) pre[i + 1] = pre[i] + s[i];
+  const out = {kj: Math.round(pre[s.length] / 1000)};
+  const mejor = (desde, d) => {
+    if (s.length - desde < d) return null;
+    let best = 0;
+    for (let i = desde + d; i <= s.length; i++) { const m = pre[i] - pre[i - d]; if (m > best) best = m; }
+    return Math.round(best / d);
+  };
+  for (const kj of [2000, 3000]) {
+    let i = 0;
+    while (i < s.length && pre[i] < kj * 1000) i++;
+    if (pre[i] < kj * 1000 || s.length - i < 300) continue;
+    out[`k${kj}`] = {300: mejor(i, 300), 1200: mejor(i, 1200)};
+  }
+  return out;
+}

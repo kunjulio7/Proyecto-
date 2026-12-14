@@ -28,3 +28,15 @@ test('desacoplamiento aeróbico', () => {
   assert.equal(desacoplamiento(t, t.map(() => 200), t.map((i) => (i < 3600 ? 130 : 140))), 7.1);
   assert.equal(desacoplamiento(seg(1000), seg(1000).map(() => 200), seg(1000).map(() => 130)), null, 'menos de 1 h');
 });
+
+test('durabilidad: potencia tras 2.000 y 3.000 kJ', async () => {
+  const {durabilidad} = await import('../scripts/analisis.mjs');
+  // 4 h: 3 h a 200 W (2.160 kJ) y luego 1 h a 250 W → tras 2.000 kJ el mejor de 20 min es 250 W.
+  const t = [], w = [];
+  for (let i = 0; i < 4 * 3600; i++) { t.push(i); w.push(i < 3 * 3600 ? 200 : 250); }
+  const d = durabilidad(t, w);
+  assert.equal(d.kj, Math.round((3 * 3600 * 200 + 3600 * 250) / 1000));
+  assert.equal(d.k2000[1200], 250); assert.equal(d.k2000[300], 250);
+  assert.equal(d.k3000, undefined);   // 3.060 kJ al final: no quedan 5 min por delante
+  assert.equal(durabilidad([0, 1, 2], [100, 100, 100]), null);
+});

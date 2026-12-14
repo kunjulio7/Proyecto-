@@ -255,3 +255,16 @@ test('plan: el test de FTP se ve con su nombre y su descripción', () => {
   const T = p.__ctx.window.pe.TIPOS_PLAN.test;
   assert.match(T.n, /Test de FTP/); assert.match(T.d, /0,88/);
 });
+
+test('durabilidad: % de la potencia fresca de los 90 días previos', () => {
+  const acts = [act('a', '2026-11-01T09:00:00', {horas: 2}), act('b', '2026-11-20T08:00:00', {horas: 5})];
+  const detalles = [
+    {id: 'a', fecha: '2026-11-01T09:00:00', curva: {300: 340, 1200: 300}},
+    {id: 'b', fecha: '2026-11-20T08:00:00', curva: {300: 320, 1200: 280}, dur: {kj: 3500, k2000: {300: 300, 1200: 270}, k3000: {300: 280, 1200: 255}}}
+  ];
+  const D = panel('2026-12-01T12:00:00', {...base, actividades: acts, detalles}).data('durabilidad').data;
+  assert.equal(D.filas.length, 1);
+  assert.equal(D.filas[0].k2.pct, 90); assert.equal(D.filas[0].k3.pct, 85); assert.equal(D.filas[0].k2.w, 270);
+  assert.equal(D.k2.mejor8, 90);
+  assert.equal(panel('2026-12-01T12:00:00', {...base, actividades: acts, detalles: [detalles[0]]}).data('durabilidad').data, null);
+});
