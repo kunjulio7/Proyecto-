@@ -480,11 +480,15 @@ body.pe-con-ficha{overflow:hidden}
 @media (min-width:1200px){.pe-hoy>.pe-semaforo{grid-column:1}}
 
 /* Durabilidad: lista de salidas */
-.pe-dur-lista{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px}
-.pe-dur-fila{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;min-height:48px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--panel-2)}
+.pe-dur-lista{list-style:none;margin:6px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));column-gap:24px}
+.pe-dur-fila{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 2px;min-height:48px;border-bottom:1px solid var(--line);max-width:420px}
 .pe-dur-fila>div:first-child{display:flex;flex-direction:column;min-width:0}
 .pe-dur-fila b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pe-dur-pct{display:flex;gap:10px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 .pe-dur-pct span{padding-bottom:2px;min-width:46px;text-align:right}
 .pe-dur-mas{margin-top:8px}
 .pe-dur-mas summary{cursor:pointer;font-weight:600;min-height:40px;display:flex;align-items:center}
+.pe-stats3.pe-stats2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.pe-dur-tit{margin:14px 0 0}
+.pe-dur-fila b{font-weight:600}
+.pe-dur-pct{font-size:15px}

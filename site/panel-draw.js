@@ -708,7 +708,7 @@
     el.hidden = false;
     for (const [k, nom, c] of DUR_C) {
       const r = D[k], u = r?.ultimo?.[k];
-      const st = stat(nom, u ? P.f1(u.pct).replace(/,0$/, '') : '—', u ? '%' : '', u ? `${u.w} W en ${u.dur === 1200 ? '20' : '5'} min · ${P.fFecha(P.parse(r.ultimo.fecha))}${r.mejor8 != null ? ` · mejor en 8 semanas: ${P.f1(r.mejor8).replace(/,0$/, '')} %` : ''}` : 'Aún sin salidas tan largas', durCls(u?.pct));
+      const st = stat(nom, u ? P.f1(u.pct).replace(/,0$/, '') : '—', u ? '%' : '', u ? `Última: ${P.fFecha(P.parse(r.ultimo.fecha))}${r.mejor8 != null ? ` · mejor reciente ${P.f1(r.mejor8).replace(/,0$/, '')} %` : ''}` : 'Aún sin salidas tan largas', durCls(u?.pct));
       st.style.boxShadow = `inset 3px 0 0 ${c}`;
       el.append(st);
     }
@@ -718,21 +718,24 @@
     const D = dash.data('durabilidad').data;
     if (!D) return nada(el, P.year() < new Date().getFullYear() ? sinPotencia('salidas en las que pasaras de 2.000 kJ') : 'Aún no hay salidas con potencia en las que hayas pasado de 2.000 kJ (unas 3–4 h). Aparecerán aquí tras la próxima salida larga.');
     const rows = D.filas.map((r) => ({...r, d: P.parse(r.fecha)}));
-    const W = el.clientWidth, H = alto(el, 200), mg = {t: 12, r: 10, b: 24, l: 40};
+    const W = el.clientWidth, H = alto(el, 220), mg = {t: 12, r: 10, b: 24, l: 40};
     const [vIni, vFin] = P.ventanaLargas();
     const ini = P.parse(vIni), fin = new Date(P.parse(vFin).getTime() + 864e5);
     const x = d3.scaleUtc([ini, fin], [mg.l, W - mg.r]);
-    const vals = rows.flatMap((r) => [r.k2?.pct, r.k3?.pct]).filter((v) => v != null);
-    const y = d3.scaleLinear([Math.min(75, d3.min(vals) - 2), Math.max(102, d3.max(vals) + 2)], [H - mg.b, mg.t]).nice();
+    // Eje fijo de 65 a 105 %: los valores raros (pausas, salidas sin esfuerzos) quedan en el borde.
+    const y = d3.scaleLinear([65, 105], [H - mg.b, mg.t]);
+    const yc = (v) => y(Math.max(65, Math.min(105, v)));
     const svg = svgDe(W, H, 'Durabilidad: potencia tras 2.000 y 3.000 kJ frente a la potencia fresca');
-    rejilla(svg, y, y.ticks(4), mg.l, W - mg.r, (d) => d + ' %');
-    svg.append('rect').attr('x', mg.l).attr('width', W - mg.l - mg.r).attr('y', y(y.domain()[1])).attr('height', Math.max(0, y(95) - y(y.domain()[1]))).style('fill', 'var(--ok)').style('fill-opacity', 0.07);
+    rejilla(svg, y, [70, 80, 90, 100], mg.l, W - mg.r, (d) => d + ' %');
+    svg.append('rect').attr('x', mg.l).attr('width', W - mg.l - mg.r).attr('y', y(105)).attr('height', y(95) - y(105)).style('fill', 'var(--ok)').style('fill-opacity', 0.08);
     svg.append('line').attr('x1', mg.l).attr('x2', W - mg.r).attr('y1', y(95)).attr('y2', y(95)).style('stroke', 'var(--ok)').style('stroke-dasharray', '4 4');
     svg.append('text').attr('class', 'halo').attr('x', W - mg.r).attr('y', y(95) - 5).attr('text-anchor', 'end').text('95 %: aguantas muy bien');
     for (const [k, , c] of DUR_C) {
       const pts = rows.filter((r) => r[k]);
-      if (pts.length > 1) svg.append('path').attr('d', d3.line().x((r) => x(r.d)).y((r) => y(r[k].pct)).curve(d3.curveMonotoneX)(pts)).style('fill', 'none').style('stroke', c).style('stroke-width', 1.5).style('stroke-opacity', 0.5);
-      svg.append('g').selectAll('circle').data(pts).join('circle').attr('cx', (r) => x(r.d)).attr('cy', (r) => y(r[k].pct)).attr('r', (r) => 2.5 + Math.min(4, r.horas / 1.5)).style('fill', c).style('fill-opacity', 0.85).style('stroke', 'var(--panel)').style('stroke-width', 1);
+      // Puntos suaves para cada salida y una línea con la tendencia (media de las 5 últimas).
+      svg.append('g').selectAll('circle').data(pts).join('circle').attr('cx', (r) => x(r.d)).attr('cy', (r) => yc(r[k].pct)).attr('r', 3.5).style('fill', c).style('fill-opacity', 0.35);
+      const tend = pts.map((r, i) => ({d: r.d, v: d3.mean(pts.slice(Math.max(0, i - 4), i + 1), (q) => q[k].pct)}));
+      if (tend.length > 1) svg.append('path').attr('d', d3.line().x((r) => x(r.d)).y((r) => yc(r.v)).curve(d3.curveMonotoneX)(tend)).style('fill', 'none').style('stroke', c).style('stroke-width', 2.5).style('stroke-linecap', 'round');
     }
     ejeX(svg, d3.utcMonth.range(ini, fin).filter((d, i) => W >= 560 || i % 2 === 0), (d) => x(d) + 2, H - 6, (d) => MES[d.getUTCMonth()], 'start');
     const sel = svg.append('g').attr('pointer-events', 'none');
@@ -772,7 +775,7 @@
     const fila = (r) => {
       const li = P.nodo('li', 'pe-dur-fila');
       const izq = P.nodo('div');
-      izq.append(P.nodo('b', null, r.nombre), P.nodo('span', 'pe-s', `${P.fFecha(P.parse(r.fecha))} · ${P.f1(r.horas)} h · ${P.fInt(r.kj)} kJ`));
+      izq.append(P.nodo('b', null, r.nombre), P.nodo('span', 'pe-s', `${P.fFecha(P.parse(r.fecha))} · ${P.f1(r.horas)} h`));
       const der = P.nodo('div', 'pe-dur-pct');
       for (const [k, , c] of DUR_C) {
         const v = P.nodo('span', durCls(r[k]?.pct), r[k] ? `${P.f1(r[k].pct).replace(/,0$/, '')} %` : '—');
@@ -784,13 +787,13 @@
       return li;
     };
     const ul = P.nodo('ul', 'pe-dur-lista');
-    for (const r of filas.slice(0, 6)) ul.append(fila(r));
+    for (const r of filas.slice(0, 4)) ul.append(fila(r));
     el.append(ul);
-    if (filas.length > 6) {
+    if (filas.length > 4) {
       const det = P.nodo('details', 'pe-dur-mas');
       det.append(P.nodo('summary', null, `Ver las ${P.fInt(filas.length)} salidas`));
       const ul2 = P.nodo('ul', 'pe-dur-lista');
-      for (const r of filas.slice(6)) ul2.append(fila(r));
+      for (const r of filas.slice(4)) ul2.append(fila(r));
       det.append(ul2);
       el.append(det);
     }
