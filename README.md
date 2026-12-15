@@ -108,7 +108,7 @@ solo se guardan los números, cifrados como el resto, nunca el texto.
 |---|---|
 | `site/` | La web: pide la contraseña, descifra `data.enc.json` en el navegador y dibuja el panel. |
 | `site/panel-entreno.js` | Carga (TSS), forma, curva de potencia, eFTP, zonas, carreras y el camino al objetivo A. |
-| `scripts/actualizar-datos.mjs` | Descarga perfil, zonas, material y todo tu historial, el detalle de cada salida (una sola vez) y lo publica comprimido y cifrado. |
+| `scripts/actualizar-datos.mjs` | Descarga perfil, zonas, material y todo tu historial, el detalle de cada salida (una sola vez) y lo publica comprimido y cifrado. Además publica `widget.json` sin cifrar, solo con tu FTP actual, para los vatios del widget de iPhone. |
 | `scripts/carreras.mjs` | Lee el puesto en la general y en la categoría de la descripción de cada carrera. |
 | `scripts/analisis.mjs` | Curva de potencia, tiempo en zonas y desacoplamiento a partir de los datos segundo a segundo. |
 | `scripts/clima.mjs` | Tiempo durante cada carrera (Open-Meteo; coordenadas redondeadas a ~10 km). |
