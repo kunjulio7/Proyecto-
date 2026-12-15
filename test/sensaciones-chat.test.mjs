@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {clavePublica, cifrarLinea, descifrarLinea, leerSensacionesChat, leerTokenChat} from '../scripts/sensaciones-chat.mjs';
+import {clavePublica, cifrarLinea, descifrarLinea, leerLugarChat, leerSensacionesChat, leerTokenChat} from '../scripts/sensaciones-chat.mjs';
 
 test('sensaciones del chat: se cifran con la clave pública y solo las lee la contraseña', () => {
   const pub = clavePublica('contraseña-de-prueba');
@@ -53,4 +53,28 @@ test('token del formulario: se sube cifrado y solo lo lee la contraseña', async
   assert.equal(leerTokenChat('clave-x', cifrarLinea(clavePublica('clave-x'), 'token | no-es-un-token')), null);
   // Las sensaciones no confunden la línea del token con una nota.
   assert.deepEqual(leerSensacionesChat('clave-x', archivo), {filas: [], malas: 0});
+});
+
+test('lugar del tiempo: cifrado, solo lo lee la contraseña y se valida', () => {
+  const pub = clavePublica('clave-x');
+  const t = [cifrarLinea(pub, 'lugar | Pueblo | 40.06 | -0.13'), cifrarLinea(pub, 'lugar | Malo | 200 | 0')].join('\n');
+  assert.deepEqual(leerLugarChat('clave-x', t), {nombre: 'Pueblo', lat: 40.06, lon: -0.13});
+  assert.equal(leerLugarChat('otra', t), null);
+});
+
+test('parte del tiempo: resumen del día, mejor franja y avisos', async () => {
+  const {readFileSync} = await import('node:fs');
+  const vm = await import('node:vm');
+  const {tiempoPrueba} = await import('./e2e/datos-prueba.mjs');
+  const ctx = {window: {}};
+  vm.createContext(ctx);
+  vm.runInContext(readFileSync(new URL('../site/panel-tiempo.js', import.meta.url), 'utf8'), ctx);
+  const R = ctx.window.pe.resumenTiempo(tiempoPrueba('2026-12-15'), '2026-12-15');
+  assert.equal(R.cielo, 'Nubes y claros');
+  assert.deepEqual([R.min, R.max, R.lluvia, R.luz[0], R.luz[1]], [2, 14, 70, '08:10', '17:45']);
+  assert.deepEqual(R.franjas.map((f) => f.h), [8, 10, 12, 14, 16, 18]);
+  // Seca hasta las 16 h y rachas desde las 15 h: la mejor franja acaba antes.
+  assert.ok(R.mejor.hasta <= 15 && R.mejor.desde >= 9, JSON.stringify(R.mejor));
+  assert.equal(R.avisos.length, 3);   // rachas, lluvia y frío
+  assert.equal(ctx.window.pe.resumenTiempo(tiempoPrueba('2026-12-15'), '2027-01-01'), null);
 });

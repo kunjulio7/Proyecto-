@@ -21,7 +21,7 @@ import {necesita, pedirToken, leerRefreshToken, guardarRefreshToken, api, uso, q
 import {curvaPotencia, tiempoEnZonas, zonasPotencia, desacoplamiento, durabilidad, ritmoSubidas} from './analisis.mjs';
 import {notas, leerPuesto} from './carreras.mjs';
 import {sensaciones} from './sensaciones.mjs';
-import {clavePublica, leerSensacionesChat, leerTokenChat} from './sensaciones-chat.mjs';
+import {clavePublica, leerLugarChat, leerSensacionesChat, leerTokenChat} from './sensaciones-chat.mjs';
 import {leerCalendario, leerFtp, conFtpStrava, leerSemana, leerAjustes, leerRevision} from './config.mjs';
 import {marcarDuplicadas} from './duplicadas.mjs';
 import {climaCarrera} from './clima.mjs';
@@ -315,6 +315,9 @@ sens.sort((a, b) => a.fecha.localeCompare(b.fecha));
 const rutaToken = new URL('../plan/token.cifrado', import.meta.url);
 const tokenChat = leerTokenChat(clave, existsSync(rutaToken) ? readFileSync(rutaToken, 'utf8') : '');
 console.log(`Token del formulario de sensaciones: ${tokenChat ? 'guardado' : 'no hay'}.`);
+const rutaLugar = new URL('../plan/lugar.cifrado', import.meta.url);
+const lugar = leerLugarChat(clave, existsSync(rutaLugar) ? readFileSync(rutaLugar, 'utf8') : '');
+console.log(`Lugar del parte del tiempo: ${lugar ? 'sí' : 'no'}.`);
 
 const calendario = leerCalendario(process.env.PANEL_CARRERAS || '');
 const ftpHist = conFtpStrava(leerFtp(process.env.PANEL_FTP || '', ftp), cache.ftpStrava);
@@ -338,6 +341,7 @@ const datos = {
     carreras,
     sensaciones: sens,
     sens_chat: [{repo: process.env.GITHUB_REPOSITORY || null, pub: clavePublica(clave), token: tokenChat}],
+    lugar: lugar ? [lugar] : [],
     calendario,
     semana: [{horas: horasSemana}],
     ajustes: ajustesPlan,

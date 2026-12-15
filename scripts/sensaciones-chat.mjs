@@ -64,6 +64,19 @@ export function leerTokenChat(password, texto = '') {
   return token;
 }
 
+// Lugar del parte del tiempo de «Hoy» (plan/lugar.cifrado, línea
+// "lugar | Nombre | lat | lon"): cifrado para no dejar en el repo público dónde entrenas.
+export function leerLugarChat(password, texto = '') {
+  let lugar = null;
+  for (const l of String(texto).split(/\r?\n/).map((x) => x.trim()).filter((x) => x && !x.startsWith('#'))) {
+    try {
+      const [k, nombre, lat, lon] = descifrarLinea(password, l).split('|').map((x) => x.trim());
+      if (k === 'lugar' && nombre && Math.abs(+lat) <= 90 && Math.abs(+lon) <= 180 && lat !== '' && lon !== '') lugar = {nombre, lat: +lat, lon: +lon};
+    } catch { /* línea de otra contraseña: se salta */ }
+  }
+  return lugar;
+}
+
 if (import.meta.url === `file://${process.argv[1]}` && process.argv[2] === 'cifrar') {
   console.log(cifrarLinea(process.argv[3], process.argv.slice(4).join(' ')));
 }
