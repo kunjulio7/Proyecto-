@@ -21,7 +21,7 @@ import {necesita, pedirToken, leerRefreshToken, guardarRefreshToken, api, uso, q
 import {curvaPotencia, tiempoEnZonas, zonasPotencia, desacoplamiento, durabilidad, ritmoSubidas} from './analisis.mjs';
 import {notas, leerPuesto} from './carreras.mjs';
 import {sensaciones} from './sensaciones.mjs';
-import {clavePublica, leerSensacionesChat} from './sensaciones-chat.mjs';
+import {clavePublica, leerSensacionesChat, leerTokenChat} from './sensaciones-chat.mjs';
 import {leerCalendario, leerFtp, conFtpStrava, leerSemana, leerAjustes, leerRevision} from './config.mjs';
 import {marcarDuplicadas} from './duplicadas.mjs';
 import {climaCarrera} from './clima.mjs';
@@ -310,6 +310,11 @@ const sensChat = leerSensacionesChat(clave, existsSync(rutaSensChat) ? readFileS
 console.log(`Sensaciones del chat: ${sensChat.filas.length} días${sensChat.malas ? `, ${sensChat.malas} líneas sin descifrar` : ''}. Clave pública: ${clavePublica(clave)}`);
 sens.push(...sensChat.filas.filter((s) => s.fecha.slice(0, 10) >= new Date(Date.now() - 56 * 864e5).toISOString().slice(0, 10)));
 sens.sort((a, b) => a.fecha.localeCompare(b.fecha));
+// Token de GitHub del formulario (plan/token.cifrado): va dentro de los datos cifrados
+// con la contraseña, nunca en el log (solo si está o no).
+const rutaToken = new URL('../plan/token.cifrado', import.meta.url);
+const tokenChat = leerTokenChat(clave, existsSync(rutaToken) ? readFileSync(rutaToken, 'utf8') : '');
+console.log(`Token del formulario de sensaciones: ${tokenChat ? 'guardado' : 'no hay'}.`);
 
 const calendario = leerCalendario(process.env.PANEL_CARRERAS || '');
 const ftpHist = conFtpStrava(leerFtp(process.env.PANEL_FTP || '', ftp), cache.ftpStrava);
@@ -332,7 +337,7 @@ const datos = {
     segmentos,
     carreras,
     sensaciones: sens,
-    sens_chat: [{repo: process.env.GITHUB_REPOSITORY || null, pub: clavePublica(clave)}],
+    sens_chat: [{repo: process.env.GITHUB_REPOSITORY || null, pub: clavePublica(clave), token: tokenChat}],
     calendario,
     semana: [{horas: horasSemana}],
     ajustes: ajustesPlan,

@@ -49,6 +49,21 @@ export function leerSensacionesChat(password, texto = '') {
   return {filas: [...porDia.values()].sort((a, b) => a.fecha.localeCompare(b.fecha)), malas};
 }
 
+// Token de GitHub del formulario, guardado cifrado igual (plan/token.cifrado, línea
+// "token | github_pat_…") para que el panel lo reparta a cualquier dispositivo que lo
+// abra con la contraseña. Devuelve el de la última línea válida, o null.
+export const TOKEN_RE = /^(github_pat_|ghp_)\w{20,}$/;
+export function leerTokenChat(password, texto = '') {
+  let token = null;
+  for (const l of String(texto).split(/\r?\n/).map((x) => x.trim()).filter((x) => x && !x.startsWith('#'))) {
+    try {
+      const m = descifrarLinea(password, l).match(/^token\s*\|\s*(\S+)\s*$/);
+      if (m && TOKEN_RE.test(m[1])) token = m[1];
+    } catch { /* línea de otra contraseña: se salta */ }
+  }
+  return token;
+}
+
 if (import.meta.url === `file://${process.argv[1]}` && process.argv[2] === 'cifrar') {
   console.log(cifrarLinea(process.argv[3], process.argv.slice(4).join(' ')));
 }

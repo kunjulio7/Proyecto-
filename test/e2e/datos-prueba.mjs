@@ -10,6 +10,7 @@ const r2 = (x) => Math.round(x * 100) / 100;
 const dia = (d) => d.toISOString().slice(0, 10);
 
 // `hoy`: AAAA-MM-DD del último día con datos. `vacio`: sin actividades (usuario nuevo).
+export const TOKEN_PRUEBA = 'github_pat_' + 'prueba0123'.repeat(4);
 export function datosPrueba({hoy = '2026-12-01', anios = 4, vacio = false} = {}) {
   semilla = 42;
   const fin = new Date(hoy + 'T00:00:00Z');
@@ -74,7 +75,7 @@ export function datosPrueba({hoy = '2026-12-01', anios = 4, vacio = false} = {})
       ftp_hist: leerFtp(`${yH - 2}-01-01=260; ${yH - 1}-03-01=275; ${yH}-02-01=290`, ftp),
       perfil: [{nombre: 'Prueba', nombre_completo: 'Ciclista de Prueba', peso_kg: 72}],
       material: [{id: 'b1', tipo: 'Bici', nombre: 'MTB de prueba', km: 12000, retirado: false}, {id: 'b2', tipo: 'Bici', nombre: 'Gravel vieja', km: 8000, retirado: true}],
-      detalles, segmentos, carreras, sensaciones: sens, sens_chat: [{repo: 'prueba/panel', pub: 'JQ2Xn9uvc8C4dYqVK7F//lwLDhR2Xq63qGwmpgHc32c='}],
+      detalles, segmentos, carreras, sensaciones: sens, sens_chat: [{repo: 'prueba/panel', pub: 'JQ2Xn9uvc8C4dYqVK7F//lwLDhR2Xq63qGwmpgHc32c=', token: TOKEN_PRUEBA}],
       calendario: leerCalendario(`${yC}-02-21 | Castellón Gravel Race | B\n${yC}-04-03 | Vuelta Ibiza | B\n${yC}-05-01 | Gigante Small | B\n${yC}-06-05 | Gigante de Piedra | A\n${yC}-09-18 | Pedals de Foc | C`),
       semana: [{horas: [...SEMANA_DEFECTO]}],
       ajustes: [{fecha: hoy, tipo: 'z2', h: 1.5}]
