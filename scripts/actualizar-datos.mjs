@@ -351,4 +351,8 @@ const datos = {
 
 const sobre = cifrarPanel(datos, clave, REPO);
 writeFileSync(join(salida, 'data.enc.json'), JSON.stringify(sobre) + '\n');
+// Widget de iPhone «Entreno de hoy»: el widget no puede descifrar, así que se publica
+// sin cifrar solo el FTP actual, para poner los vatios de cada sesión (decidido por
+// Julio el 2026-12-15). Nada más va aquí.
+writeFileSync(join(salida, 'widget.json'), JSON.stringify({ftp}) + '\n');
 console.log(`Datos publicados y cifrados (${Math.round(Buffer.byteLength(sobre.data) / 1024)} KB). Peticiones a Strava: ${uso.llamadas}.`);
