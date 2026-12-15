@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {clavePublica, cifrarLinea, descifrarLinea, leerSensacionesChat} from '../scripts/sensaciones-chat.mjs';
+import {clavePublica, cifrarLinea, descifrarLinea, leerSensacionesChat, leerTokenChat} from '../scripts/sensaciones-chat.mjs';
 
 test('sensaciones del chat: se cifran con la clave pública y solo las lee la contraseña', () => {
   const pub = clavePublica('contraseña-de-prueba');
@@ -28,4 +28,29 @@ test('sensaciones del panel: lo que cifra el navegador lo descifra el workflow',
   assert.equal(descifrarLinea('clave-x', linea), texto);
   const {filas} = leerSensacionesChat('clave-x', linea);
   assert.deepEqual([filas[0].piernas, filas[0].animo, filas[0].sueno, filas[0].sueno_h], [2, 5, 6, 7.5]);
+});
+
+test('token del formulario: se sube cifrado y solo lo lee la contraseña', async () => {
+  const {readFileSync} = await import('node:fs');
+  const vm = await import('node:vm');
+  const subidas = [];
+  const fetch = async (url, op = {}) => {
+    if (!op.method) return {ok: false, status: 404};
+    subidas.push({url, cuerpo: JSON.parse(op.body), auth: op.headers.Authorization});
+    return {ok: true, status: 201};
+  };
+  const ctx = {window: {}, crypto: globalThis.crypto, btoa, atob, TextEncoder, TextDecoder, Uint8Array, String, JSON, fetch};
+  vm.createContext(ctx);
+  vm.runInContext(readFileSync(new URL('../site/panel-sensform.js', import.meta.url), 'utf8'), ctx);
+  const token = 'github_pat_' + 'A1b2C3d4E5'.repeat(4);
+  await ctx.window.pe.guardarTokenGithub('yo/panel', clavePublica('clave-x'), token);
+  assert.equal(subidas.length, 1);
+  assert.match(subidas[0].url, /contents\/plan\/token\.cifrado$/);
+  const archivo = Buffer.from(subidas[0].cuerpo.content, 'base64').toString('utf8');
+  assert.ok(!archivo.includes(token) && !archivo.includes('github_pat_'));
+  assert.equal(leerTokenChat('clave-x', archivo), token);
+  assert.equal(leerTokenChat('otra', archivo), null);
+  assert.equal(leerTokenChat('clave-x', cifrarLinea(clavePublica('clave-x'), 'token | no-es-un-token')), null);
+  // Las sensaciones no confunden la línea del token con una nota.
+  assert.deepEqual(leerSensacionesChat('clave-x', archivo), {filas: [], malas: 0});
 });

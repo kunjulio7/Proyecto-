@@ -1,10 +1,13 @@
 // Formulario «Anotar cómo estás»: cifra la nota en el navegador con la clave pública
 // del panel (X25519 + AES-GCM, el mismo formato que scripts/sensaciones-chat.mjs) y la
-// añade a plan/sensaciones.cifrado con la API de GitHub. El token de GitHub se guarda
-// solo en este dispositivo (localStorage) y nunca sale hacia otro sitio que api.github.com.
+// añade a plan/sensaciones.cifrado con la API de GitHub. El token de GitHub se guarda en
+// este dispositivo (localStorage) y, cifrado del mismo modo, en plan/token.cifrado: el
+// workflow lo mete en los datos cifrados con la contraseña y así cualquier dispositivo que
+// abra el panel lo recibe. En claro solo viaja a api.github.com.
 (() => {
   const P = window.pe || (window.pe = {});
-  const TOKEN = 'pe-gh-token', RUTA = 'plan/sensaciones.cifrado';
+  const TOKEN = 'pe-gh-token', OLVIDADO = 'pe-gh-token-olvidado', RUTA = 'plan/sensaciones.cifrado', RUTA_TOKEN = 'plan/token.cifrado';
+  const TOKEN_RE = /^(github_pat_|ghp_)\w{20,}$/;
   const enc = new TextEncoder();
   const b64 = (u8) => btoa(String.fromCharCode(...u8));
   const deB64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
@@ -34,17 +37,17 @@
     return `${dia} | ${partes.join(' · ')}`;
   };
 
-  async function guardarEnGithub(repo, token, linea) {
-    const url = `https://api.github.com/repos/${repo}/contents/${RUTA}`;
+  // Lee el archivo, lo cambia con `cambiar(texto)` y lo sube (reintenta si otro lo cambió a la vez).
+  async function escribirEnGithub(repo, token, ruta, cambiar, mensaje) {
+    const url = `https://api.github.com/repos/${repo}/contents/${ruta}`;
     const h = {Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'};
     for (let intento = 0; intento < 2; intento++) {
       const r = await fetch(`${url}?ref=main`, {headers: h, cache: 'no-store'});
       if (r.status === 401) throw new Error('token');
       if (!r.ok && r.status !== 404) throw new Error(r.status === 403 ? 'permiso' : 'red');
       const actual = r.ok ? await r.json() : null;
-      let texto = actual ? new TextDecoder().decode(deB64(actual.content.replace(/\s/g, ''))) : '# Sensaciones cifradas (una nota por línea). Ver scripts/sensaciones-chat.mjs.\n';
-      if (!texto.endsWith('\n')) texto += '\n';
-      const cuerpo = {message: 'Sensaciones (cifradas)', branch: 'main', content: b64(enc.encode(texto + linea + '\n'))};
+      const texto = actual ? new TextDecoder().decode(deB64(actual.content.replace(/\s/g, ''))) : null;
+      const cuerpo = {message: mensaje, branch: 'main', content: b64(enc.encode(cambiar(texto)))};
       if (actual) cuerpo.sha = actual.sha;
       const w = await fetch(url, {method: 'PUT', headers: {...h, 'Content-Type': 'application/json'}, body: JSON.stringify(cuerpo)});
       if (w.ok) return;
@@ -54,15 +57,36 @@
     }
     throw new Error('red');
   }
+  // Sensaciones: siempre se AÑADE una línea; nunca se reescribe lo anterior.
+  const guardarEnGithub = (repo, token, linea) => escribirEnGithub(repo, token, RUTA, (texto) => {
+    let t = texto ?? '# Sensaciones cifradas (una nota por línea). Ver scripts/sensaciones-chat.mjs.\n';
+    if (!t.endsWith('\n')) t += '\n';
+    return t + linea + '\n';
+  }, 'Sensaciones (cifradas)');
+  // Token: un archivo aparte con una sola línea cifrada; el workflow lo mete en los datos
+  // cifrados con la contraseña y así llega a cualquier dispositivo que abra el panel.
+  P.guardarTokenGithub = async (repo, pub, token) => {
+    const linea = await cifrarSens(pub, `token | ${token}`);
+    await escribirEnGithub(repo, token, RUTA_TOKEN, () => `# Token de GitHub del formulario, cifrado. Ver scripts/sensaciones-chat.mjs.\n${linea}\n`, 'Token del formulario (cifrado)');
+  };
   P.guardarSensGithub = guardarEnGithub;
 
   const $ = (id) => document.getElementById(id);
   if (typeof document === 'undefined') return;
   const caja = $('sens-form');
   if (!caja || !window.dash) return;
-  const store = {get: () => { try { return localStorage.getItem(TOKEN); } catch { return null; } },
-    set: (v) => { try { localStorage.setItem(TOKEN, v); } catch { /* sin almacenamiento */ } },
-    del: () => { try { localStorage.removeItem(TOKEN); } catch { /* sin almacenamiento */ } }};
+  const ls = {get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
+    set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* sin almacenamiento */ } },
+    del: (k) => { try { localStorage.removeItem(k); } catch { /* sin almacenamiento */ } }};
+  const store = {get: () => ls.get(TOKEN), set: (v) => { ls.set(TOKEN, v); ls.del(OLVIDADO); }, del: () => ls.del(TOKEN)};
+  // Huella corta del token olvidado: para no volver a ponerlo solo, sin guardarlo en claro.
+  const huella = async (t) => b64(new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(t))).slice(0, 9));
+  // Sube el token cifrado si el panel aún no lo tiene (o tiene otro). Sin avisos si falla.
+  const compartirToken = async () => {
+    const t = store.get();
+    if (!t || !cfg || cfg.token === t) return true;
+    try { await P.guardarTokenGithub(cfg.repo, cfg.pub, t); cfg.token = t; return true; } catch { return false; }
+  };
   for (const id of ['sens-piernas', 'sens-energia', 'sens-sueno']) {
     const s = $(id);
     s.append(new Option('—', ''));
@@ -75,18 +99,32 @@
     if (!$('sens-dia').value) $('sens-dia').value = window.dash.hoyLocal ? window.dash.hoyLocal() : new Date().toISOString().slice(0, 10);
   };
   let cfg = null;
-  window.dash.onData(() => {
+  window.dash.onData(async () => {
     cfg = (window.dash.data('sens_chat')?.data || [])[0] || null;
     caja.hidden = !(cfg && cfg.pub && cfg.repo && crypto?.subtle);
-    if (!caja.hidden) vista();
+    if (caja.hidden) return;
+    // Token guardado en el panel (cifrado con la contraseña): se pone solo en este dispositivo.
+    if (!store.get() && cfg.token && TOKEN_RE.test(cfg.token) && ls.get(OLVIDADO) !== await huella(cfg.token)) store.set(cfg.token);
+    // Al revés: este dispositivo tiene token y el panel ninguno → se comparte una vez.
+    if (store.get() && !cfg.token) compartirToken();
+    vista();
   });
-  $('sens-token').addEventListener('submit', (e) => {
+  $('sens-token').addEventListener('submit', async (e) => {
     e.preventDefault();
     const t = $('sens-token-v').value.trim();
-    if (!/^(github_pat_|ghp_)\w{20,}$/.test(t)) { msg('Ese token no parece de GitHub: empieza por github_pat_.', true); return; }
-    store.set(t); $('sens-token-v').value = ''; msg(''); vista();
+    if (!TOKEN_RE.test(t)) { msg('Ese token no parece de GitHub: empieza por github_pat_.', true); return; }
+    store.set(t); $('sens-token-v').value = ''; vista();
+    msg('Token guardado. Lo guardo también cifrado para tus otros dispositivos…');
+    const ok = await compartirToken();
+    msg(ok ? 'Token guardado. En unos minutos tus otros dispositivos lo tendrán solos al abrir el panel.'
+      : 'Token guardado en este dispositivo, pero no se pudo copiar para los demás. Se intentará al guardar una nota.', !ok);
   });
-  $('sens-olvidar').addEventListener('click', () => { store.del(); msg('Token borrado de este dispositivo.'); vista(); });
+  $('sens-olvidar').addEventListener('click', async () => {
+    const t = store.get();
+    store.del();
+    if (t) ls.set(OLVIDADO, await huella(t));
+    msg('Token borrado de este dispositivo. Pega uno nuevo y se copiará a los demás.'); vista();
+  });
   $('sens-anotar').addEventListener('submit', async (e) => {
     e.preventDefault();
     const v = {dia: $('sens-dia').value, piernas: $('sens-piernas').value, energia: $('sens-energia').value, sueno: $('sens-sueno').value, horas: $('sens-horas').value};
@@ -96,6 +134,7 @@
     try {
       await guardarEnGithub(cfg.repo, store.get(), await cifrarSens(cfg.pub, P.textoSens(v)));
       msg('Guardado. Aparecerá en el gráfico en unos minutos, cuando termine la publicación.');
+      compartirToken();
       for (const id of ['sens-piernas', 'sens-energia', 'sens-sueno', 'sens-horas']) $(id).value = '';
     } catch (err) {
       msg(err.message === 'token' ? 'GitHub no acepta el token (¿caducado?). Bórralo y pega uno nuevo.'
