@@ -48,9 +48,13 @@
 <section id="sin-datos" class="pe-gate" hidden>
   <div class="pe-gate-card">
     <svg class="pe-logo-lg" aria-hidden="true"><use href="#i-logo"/></svg>
-    <p class="pe-eyebrow">Sin datos todavía</p>
+    <p class="pe-eyebrow pe-sin-nada">Sin datos todavía</p>
+    <p class="pe-eyebrow pe-sin-red" hidden>No se pudieron descargar los datos</p>
     <h1 class="pe-title">Panel de entrenamiento</h1>
-    <p class="pe-lede">Todavía no hay datos. Conecta tu cuenta de Strava en <a href="conectar.html">la página de conexión</a> y lanza la actualización.</p>
+    <p class="pe-lede pe-sin-nada">Todavía no hay datos. Conecta tu cuenta de Strava en <a href="conectar.html">la página de conexión</a> y lanza la actualización.</p>
+    <p class="pe-lede pe-sin-red" hidden>Parece un problema de conexión: tus datos siguen publicados. Prueba otra vez o con wifi.</p>
+    <button class="pe-btn pe-sin-red" type="button" id="reintentar" hidden>Reintentar</button>
+    <p class="pe-gate-foot pe-sin-red" id="sin-datos-det" hidden></p>
   </div>
 </section>
 
