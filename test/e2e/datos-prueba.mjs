@@ -10,6 +10,18 @@ const r2 = (x) => Math.round(x * 100) / 100;
 const dia = (d) => d.toISOString().slice(0, 10);
 
 // `hoy`: AAAA-MM-DD del último día con datos. `vacio`: sin actividades (usuario nuevo).
+// Respuesta inventada de Open-Meteo (dos días desde `dia`, horas locales).
+export function tiempoPrueba(dia) {
+  const dias = [dia, new Date(Date.parse(`${dia}T12:00:00Z`) + 864e5).toISOString().slice(0, 10)];
+  const time = dias.flatMap((d) => Array.from({length: 24}, (_, h) => `${d}T${String(h).padStart(2, '0')}:00`));
+  const h = (t) => +t.slice(11, 13);
+  return {
+    hourly: {time, temperature_2m: time.map((t) => 4 + 10 * Math.sin(Math.PI * Math.max(0, h(t) - 6) / 18)), precipitation_probability: time.map((t) => (h(t) > 16 ? 70 : 10)),
+      precipitation: time.map(() => 0), wind_speed_10m: time.map(() => 12), wind_gusts_10m: time.map((t) => (h(t) > 14 ? 55 : 25)), weather_code: time.map(() => 2)},
+    daily: {time: dias, weather_code: [2, 61], temperature_2m_max: [14, 11], temperature_2m_min: [2, 5], precipitation_probability_max: [70, 80],
+      wind_speed_10m_max: [20, 15], wind_gusts_10m_max: [55, 30], sunrise: dias.map((d) => `${d}T08:10`), sunset: dias.map((d) => `${d}T17:45`)}
+  };
+}
 export const TOKEN_PRUEBA = 'github_pat_' + 'prueba0123'.repeat(4);
 export function datosPrueba({hoy = '2026-12-01', anios = 4, vacio = false} = {}) {
   semilla = 42;
@@ -76,6 +88,7 @@ export function datosPrueba({hoy = '2026-12-01', anios = 4, vacio = false} = {})
       perfil: [{nombre: 'Prueba', nombre_completo: 'Ciclista de Prueba', peso_kg: 72}],
       material: [{id: 'b1', tipo: 'Bici', nombre: 'MTB de prueba', km: 12000, retirado: false}, {id: 'b2', tipo: 'Bici', nombre: 'Gravel vieja', km: 8000, retirado: true}],
       detalles, segmentos, carreras, sensaciones: sens, sens_chat: [{repo: 'prueba/panel', pub: 'JQ2Xn9uvc8C4dYqVK7F//lwLDhR2Xq63qGwmpgHc32c=', token: TOKEN_PRUEBA}],
+      lugar: [{nombre: 'Pueblo de Prueba', lat: 40, lon: -0.1}],
       calendario: leerCalendario(`${yC}-02-21 | Castellón Gravel Race | B\n${yC}-04-03 | Vuelta Ibiza | B\n${yC}-05-01 | Gigante Small | B\n${yC}-06-05 | Gigante de Piedra | A\n${yC}-09-18 | Pedals de Foc | C`),
       semana: [{horas: [...SEMANA_DEFECTO]}],
       ajustes: [{fecha: hoy, tipo: 'z2', h: 1.5}]

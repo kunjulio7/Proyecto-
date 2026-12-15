@@ -605,7 +605,13 @@
         stat('Forma', P.fInt(H.forma), c && !c.sinA ? `/ ${c.objetivo}` : '', `${H.rampa >= 0 ? '+' : '−'}${P.f1(Math.abs(H.rampa))} esta semana`));
     }
     if (c && !c.sinA) st.append(stat(c.A.nombre.replace(/^(la|el)\s+/i, ''), P.fInt(c.dias), c.dias === 1 ? 'día' : 'días', s ? `Semana: ${P.fInt(s.hecho)} / ${P.fInt(s.tss)} TSS` : c.fase));
-    if (st.children.length) el.append(st);
+    // Columna lateral (en pantalla ancha): estado y tiempo. El de mañana, desde las 17 h.
+    const lado = P.nodo('div', 'pe-hoy-lado');
+    if (st.children.length) lado.append(st);
+    const manana = new Date(Date.parse(`${hoy}T12:00:00Z`) + 864e5).toISOString().slice(0, 10);
+    const tiempo = P.tiempoHoy?.(hoy, new Date().getHours() >= 17 ? manana : null);
+    if (tiempo) lado.append(tiempo);
+    if (lado.children.length) el.append(lado);
     if (H?.alertas?.length) for (const [nivel, txt] of H.alertas) el.append(P.nodo('p', `pe-alerta pe-alerta-${nivel}`, txt));
     const S = dash.data('sens').data;
     if (S?.alertas?.length) for (const [nivel, txt] of S.alertas) el.append(P.nodo('p', `pe-alerta pe-alerta-${nivel}`, txt));
