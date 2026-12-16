@@ -75,6 +75,8 @@ jobs:
           PANEL_CARRERAS: ${{ secrets.PANEL_CARRERAS }}
           PANEL_FTP: ${{ secrets.PANEL_FTP }}
           PANEL_SEMANA: ${{ secrets.PANEL_SEMANA }}
+          INTERVALS_ATHLETE_ID: ${{ secrets.INTERVALS_ATHLETE_ID }}
+          INTERVALS_API_KEY: ${{ secrets.INTERVALS_API_KEY }}
           PAGES_URL: ${{ steps.pages.outputs.base_url }}
           DESCARGA_COMPLETA: ${{ inputs.completa && '1' || '0' }}
           RELEER_CARRERAS: ${{ inputs.releer_carreras && '1' || '0' }}

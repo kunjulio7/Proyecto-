@@ -87,6 +87,10 @@ export function datosPrueba({hoy = '2026-12-01', anios = 4, vacio = false} = {})
       ftp_hist: leerFtp(`${yH - 2}-01-01=260; ${yH - 1}-03-01=275; ${yH}-02-01=290`, ftp),
       perfil: [{nombre: 'Prueba', nombre_completo: 'Ciclista de Prueba', peso_kg: 72}],
       material: [{id: 'b1', tipo: 'Bici', nombre: 'MTB de prueba', km: 12000, retirado: false}, {id: 'b2', tipo: 'Bici', nombre: 'Gravel vieja', km: 8000, retirado: true}],
+      intervals: vacio ? [] : Array.from({length: 200}, (_, i) => {
+        const d = new Date(Date.parse(hoy + 'T00:00:00Z') - (199 - i) * 864e5).toISOString().slice(0, 10);
+        return {fecha: d, ctl: 40 + i / 10, atl: 45 + (i % 9), eftp: i === 190 ? 288 : null, vfc: 55 + (i % 5), fc_reposo: 48, sueno_h: 7, sueno_nota: null, peso: 71.5};
+      }),
       detalles, segmentos, carreras, sensaciones: sens, sens_chat: [{repo: 'prueba/panel', pub: 'JQ2Xn9uvc8C4dYqVK7F//lwLDhR2Xq63qGwmpgHc32c=', token: TOKEN_PRUEBA}],
       lugar: [{nombre: 'Pueblo de Prueba', lat: 40, lon: -0.1}],
       calendario: leerCalendario(`${yC}-02-21 | Castellón Gravel Race | B\n${yC}-04-03 | Vuelta Ibiza | B\n${yC}-05-01 | Gigante Small | B\n${yC}-06-05 | Gigante de Piedra | A\n${yC}-09-18 | Pedals de Foc | C`),

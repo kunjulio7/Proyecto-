@@ -25,6 +25,7 @@ import {clavePublica, leerLugarChat, leerSensacionesChat, leerTokenChat} from '.
 import {leerCalendario, leerFtp, conFtpStrava, leerSemana, leerAjustes, leerRevision} from './config.mjs';
 import {marcarDuplicadas} from './duplicadas.mjs';
 import {climaCarrera} from './clima.mjs';
+import {leerIntervals} from './intervals.mjs';
 
 const salida = process.argv[2] || 'dist';
 const CACHE_FILE = process.env.CACHE_FILE || '.cache/strava.enc.json';
@@ -326,6 +327,8 @@ const rutaAjustes = new URL('../plan/ajustes.txt', import.meta.url);
 const textoAjustes = existsSync(rutaAjustes) ? readFileSync(rutaAjustes, 'utf8') : '';
 const ajustesPlan = leerAjustes(textoAjustes);
 
+const intervals = await leerIntervals();
+
 const datos = {
   generado: new Date().toISOString(),
   pendientes: pendientesAntes - hechas,
@@ -340,6 +343,7 @@ const datos = {
     segmentos,
     carreras,
     sensaciones: sens,
+    intervals: intervals || [],
     sens_chat: [{repo: process.env.GITHUB_REPOSITORY || null, pub: clavePublica(clave), token: tokenChat}],
     lugar: lugar ? [lugar] : [],
     calendario,

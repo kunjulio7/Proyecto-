@@ -247,6 +247,21 @@ test('plan: días cumplidos marcados como hechos', () => {
   assert.ok(est.every((e) => ['hecho', 'mas', 'extra'].includes(e)), est.join());
 });
 
+test('Intervals: forma comparada, eFTP y avisos de bienestar', () => {
+  const intervals = [];
+  for (let i = 40; i >= 0; i--) {
+    const d = new Date(Date.UTC(2026, 11, 12 - i)).toISOString().slice(0, 10);
+    intervals.push({fecha: d, ctl: 50, atl: 55, eftp: i === 3 ? 298 : null, vfc: i < 7 ? 45 : 60, fc_reposo: i < 7 ? 53 : 46, sueno_h: 7, peso: 69});
+  }
+  const I = panel('2026-12-12T12:00:00', {...base, actividades: historial(), intervals}).data('intervals_cmp').data;
+  assert.equal(I.ultimo.ctl_i, 50);
+  assert.ok(I.ultimo.ctl_p > 0);
+  assert.equal(I.eftp.v, 298);
+  const txt = I.alertas.map((a) => a[1]).join(' | ');
+  assert.match(txt, /VFC/); assert.match(txt, /reposo/);
+  assert.equal(panel('2026-12-12T12:00:00', {...base, actividades: historial()}).data('intervals_cmp').data, null);
+});
+
 test('plan: el test de FTP se ve con su nombre y su descripción', () => {
   const D = {...base, actividades: historial(), calendario: cal2027};
   const p = panel('2026-12-01T07:00:00', {...D, ajustes: [{fecha: '2026-12-05', tipo: 'test', h: 2.5}]});

@@ -309,6 +309,31 @@
     }
   });
 
+  // ---------- Intervals.icu: forma y fatiga de Intervals frente a las del panel, eFTP y
+  // bienestar (VFC, pulso en reposo, sueño, peso). Vacío si no están los secretos.
+  dash.calc('intervals_cmp', {
+    inputs: ['intervals', 'carga_total'],
+    fn: (I, C) => {
+      const filas = (Array.isArray(I) ? I : []).filter((r) => r && r.fecha);
+      if (!filas.length) return null;
+      const hoy = dash.hoyLocal(), desde = addDias(hoy, -181);
+      const porFecha = new Map(C.map((r) => [r.fecha, r]));
+      const dias = filas.filter((r) => r.fecha >= desde && r.fecha <= hoy).map((r) => {
+        const p = porFecha.get(r.fecha);
+        return {fecha: r.fecha, ctl_i: r.ctl, atl_i: r.atl, ctl_p: p ? Math.round(p.forma * 10) / 10 : null, atl_p: p ? Math.round(p.fatiga * 10) / 10 : null};
+      });
+      const u = [...dias].reverse().find((d) => d.ctl_i != null && d.ctl_p != null) || null;
+      const ult = (k) => { for (let i = filas.length - 1; i >= 0; i--) if (filas[i][k] != null) return {v: filas[i][k], fecha: filas[i].fecha}; return null; };
+      const media = (k, a, b) => { const xs = filas.filter((r) => r.fecha > addDias(hoy, -a) && r.fecha <= addDias(hoy, -b) && r[k] != null).map((r) => r[k]); return xs.length ? xs.reduce((x, y) => x + y, 0) / xs.length : null; };
+      const bien = {};
+      for (const k of ['vfc', 'fc_reposo', 'sueno_h', 'peso']) bien[k] = {ultimo: ult(k), d7: media(k, 7, 0), base: media(k, 35, 7)};
+      const alertas = [];
+      if (bien.vfc.d7 && bien.vfc.base && bien.vfc.d7 < bien.vfc.base * 0.9) alertas.push(['warn', `Tu VFC de esta semana (${Math.round(bien.vfc.d7)}) está más de un 10 % por debajo de lo normal (${Math.round(bien.vfc.base)}): señal de fatiga, baja la intensidad.`]);
+      if (bien.fc_reposo.d7 && bien.fc_reposo.base && bien.fc_reposo.d7 >= bien.fc_reposo.base + 5) alertas.push(['warn', `El pulso en reposo ha subido ${Math.round(bien.fc_reposo.d7 - bien.fc_reposo.base)} pulsaciones sobre lo normal: puede ser fatiga o que estés incubando algo.`]);
+      return {dias, ultimo: u, dif: u ? Math.round(u.ctl_p - u.ctl_i) : null, eftp: ult('eftp'), bien, alertas};
+    }
+  });
+
   // ---------- Carreras: etapas y ediciones -------------------------------------------
   // (mismas reglas que scripts/carreras.mjs)
   const nombreBase = (nombre = '') => String(nombre).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
