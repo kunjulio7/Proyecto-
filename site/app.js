@@ -140,12 +140,27 @@
 
   window.dashBoot = async () => {
     if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
-    let env;
-    try {
-      const r = await fetch('data.enc.json', {cache: 'no-cache'});
-      if (!r.ok) throw new Error(String(r.status));
-      env = await r.json();
-    } catch { show('sin-datos'); return; }
+    // Hasta 3 intentos: con cobertura floja la primera descarga puede cortarse.
+    let env = null, fallo = '';
+    for (let i = 0; i < 3 && !env; i++) {
+      if (i) await new Promise((ok) => setTimeout(ok, 1500 * i));
+      try {
+        const r = await fetch('data.enc.json', {cache: 'no-cache'});
+        if (r.status === 404) { fallo = '404'; break; }
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        env = await r.json();
+      } catch (e) { fallo = e?.message || 'red'; }
+    }
+    if (!env) {
+      // 404: de verdad no hay datos publicados. Otro fallo: problema de conexión.
+      const red = fallo !== '404';
+      for (const e of document.querySelectorAll('.pe-sin-nada')) e.hidden = red;
+      for (const e of document.querySelectorAll('.pe-sin-red')) e.hidden = !red;
+      const det = document.getElementById('sin-datos-det');
+      if (det) det.textContent = red ? `Detalle: ${fallo}` : '';
+      show('sin-datos');
+      return;
+    }
 
     // 1) Clave ya guardada en este dispositivo.
     const key = await claveGuardada(idClave(env));

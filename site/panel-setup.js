@@ -188,10 +188,20 @@
     fn: (segmentos) => [...segmentos].sort((a, b) => b.fecha.localeCompare(a.fecha) || (a.kom_rank || 99) - (b.kom_rank || 99))
   });
 
+  // FTP de la temporada elegida: el actual en la temporada en curso; en las pasadas, el
+  // que tenías a final de ese año según tu historial de FTP.
+  dash.calc('ftp_anio', {
+    inputs: ['zonas', 'ftp_hist'],
+    fn: (zonas, hist) => {
+      const actual = Number(zonas[0]?.ftp) || null, y = year();
+      if (y >= new Date().getFullYear() || !window.pe.ftpEn) return actual;
+      return Number(window.pe.ftpEn(hist, `${y}-12-31`, actual)) || actual;
+    }
+  });
   dash.calc('wkg', {
-    inputs: ['zonas', 'perfil'],
-    fn: (zonas, perfil) => {
-      const ftp = Number(zonas[0]?.ftp), kg = Number(perfil[0]?.peso_kg);
+    inputs: ['ftp_anio', 'perfil'],
+    fn: (ftpA, perfil) => {
+      const ftp = Number(ftpA), kg = Number(perfil[0]?.peso_kg);
       return ftp > 0 && kg > 0 ? Math.round(ftp / kg * 100) / 100 : null;
     }
   });

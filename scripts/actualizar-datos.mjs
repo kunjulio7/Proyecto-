@@ -18,9 +18,10 @@ import {writeFileSync, readFileSync, existsSync, mkdirSync} from 'node:fs';
 import {join, dirname} from 'node:path';
 import {cifrar, cifrarPanel, descifrar, aColumnas, deColumnas} from './cifrado.mjs';
 import {necesita, pedirToken, leerRefreshToken, guardarRefreshToken, api, uso, quedaTiempo, LimiteStrava} from './strava.mjs';
-import {curvaPotencia, tiempoEnZonas, zonasPotencia, desacoplamiento} from './analisis.mjs';
+import {curvaPotencia, tiempoEnZonas, zonasPotencia, desacoplamiento, durabilidad, ritmoSubidas} from './analisis.mjs';
 import {notas, leerPuesto} from './carreras.mjs';
 import {sensaciones} from './sensaciones.mjs';
+import {clavePublica, leerLugarChat, leerSensacionesChat, leerTokenChat} from './sensaciones-chat.mjs';
 import {leerCalendario, leerFtp, conFtpStrava, leerSemana, leerAjustes, leerRevision} from './config.mjs';
 import {marcarDuplicadas} from './duplicadas.mjs';
 import {climaCarrera} from './clima.mjs';
@@ -30,6 +31,7 @@ const salida = process.argv[2] || 'dist';
 const CACHE_FILE = process.env.CACHE_FILE || '.cache/strava.enc.json';
 const REPO = process.env.GITHUB_REPOSITORY || 'local';
 const DIAS_SEGMENTOS = 60;      // logros de segmentos de los últimos 60 días
+const SIM_H = 4;                // salidas de 4 h o más: se evalúan como simulacro (ritmo y comida)
 const DIAS_NOTAS = 42;          // sensaciones de la descripción: últimas 6 semanas
 const MAX_DETALLES = Number(process.env.MAX_DETALLES || 400); // peticiones de detalle por ejecución
 const MAX_CLIMA = 150;          // consultas de clima por ejecución (Open-Meteo, no Strava)
@@ -198,7 +200,9 @@ for (const a of actividades) {
   // También se vuelven a pedir las salidas con potencia si cambian tus zonas (al cambiar el
   // FTP), para que el tiempo en cada zona se calcule con las zonas nuevas.
   const det = cache.detalles[a.id];
-  if (a.ts >= ventanaStreams && (a.np != null || a.fc != null) && (det?.v !== DETALLE || (a.np != null && zonasKey && det.zz !== zonasKey))) tareas.push({tipo: 'streams', a});
+  // Las salidas largas con potencia leídas antes de medir la durabilidad se vuelven a pedir una vez.
+  const sinDur = det && ((det.dur === undefined && a.w && a.w * a.horas * 3.6 >= 1800) || (det.sim === undefined && a.w && a.horas >= SIM_H));
+  if (a.ts >= ventanaStreams && (a.np != null || a.fc != null) && (det?.v !== DETALLE || sinDur || (a.np != null && zonasKey && det.zz !== zonasKey))) tareas.push({tipo: 'streams', a});
   if (a.ts >= ahora - DIAS_SEGMENTOS * 86400 && a.prs > 0 && !cache.revisadas[a.id]) tareas.push({tipo: 'segmentos', a});
 }
 const pendientesAntes = tareas.length;
@@ -217,15 +221,17 @@ try {
     } else if (t.tipo === 'streams') {
       let s = {};
       try {
-        s = await api(token, `/activities/${t.a.id}/streams`, {keys: 'time,watts,heartrate', key_by_type: true});
+        s = await api(token, `/activities/${t.a.id}/streams`, {keys: t.a.horas >= SIM_H ? 'time,watts,heartrate,altitude,distance' : 'time,watts,heartrate', key_by_type: true});
       } catch (e) {
         if (e instanceof LimiteStrava) throw e;
         if (e.status !== 404) errores++;
       }
       const tiempo = s.time?.data || [];
-      const det = {v: DETALLE, ...(zonasKey ? {zz: zonasKey} : {})};
+      const det = {v: DETALLE, dur: null, sim: null, ...(zonasKey ? {zz: zonasKey} : {})};
       if (s.watts?.data?.length) {
         det.curva = curvaPotencia(tiempo, s.watts.data);
+        det.dur = durabilidad(tiempo, s.watts.data);
+        if (t.a.horas >= SIM_H && s.altitude?.data?.length) det.sim = ritmoSubidas(tiempo, s.watts.data, s.altitude.data, s.distance?.data);
         if (zonasW.length) det.zw = tiempoEnZonas(tiempo, s.watts.data, zonasW);
         if (s.heartrate?.data?.length) det.dec = desacoplamiento(tiempo, s.watts.data, s.heartrate.data);
       }
@@ -284,7 +290,7 @@ const material = [...(atleta.bikes || []).map((g) => ({...g, tipo: 'Bici'})), ..
 
 const porId = cache.actividades;
 const detalles = Object.entries(cache.detalles).filter(([id, d]) => porId[id] && !porId[id].dup && (d.curva || d.zfc || d.zw))
-  .map(([id, d]) => ({id, fecha: porId[id].fecha, deporte: porId[id].deporte, curva: d.curva || null, zfc: d.zfc || null, zw: d.zw || null, dec: d.dec ?? null, v: d.v || 1}));
+  .map(([id, d]) => ({id, fecha: porId[id].fecha, deporte: porId[id].deporte, curva: d.curva || null, zfc: d.zfc || null, zw: d.zw || null, dec: d.dec ?? null, dur: d.dur?.k2000 ? d.dur : null, sim: d.sim || null, v: d.v || 1}));
 const segmentos = Object.entries(cache.segmentos).filter(([id]) => porId[id])
   .flatMap(([id, lista]) => lista.map((s) => ({...s, actividad: id, actividad_nombre: porId[id].nombre, fecha: porId[id].fecha})));
 
@@ -297,7 +303,22 @@ const carreras = actividades.filter((a) => a.carrera && !a.dup).map((a) => {
 });
 
 const sens = Object.entries(cache.notas).filter(([id, n]) => n.s && porId[id] && !porId[id].dup)
-  .map(([id, n]) => ({id, fecha: porId[id].fecha, ...n.s})).sort((a, b) => a.fecha.localeCompare(b.fecha));
+  .map(([id, n]) => ({id, fecha: porId[id].fecha, ...n.s}));
+// Sensaciones mandadas por el chat (plan/sensaciones.cifrado). La clave pública no es
+// secreta: sirve para añadir líneas nuevas. En el log solo van recuentos.
+const rutaSensChat = new URL('../plan/sensaciones.cifrado', import.meta.url);
+const sensChat = leerSensacionesChat(clave, existsSync(rutaSensChat) ? readFileSync(rutaSensChat, 'utf8') : '');
+console.log(`Sensaciones del chat: ${sensChat.filas.length} días${sensChat.malas ? `, ${sensChat.malas} líneas sin descifrar` : ''}. Clave pública: ${clavePublica(clave)}`);
+sens.push(...sensChat.filas.filter((s) => s.fecha.slice(0, 10) >= new Date(Date.now() - 56 * 864e5).toISOString().slice(0, 10)));
+sens.sort((a, b) => a.fecha.localeCompare(b.fecha));
+// Token de GitHub del formulario (plan/token.cifrado): va dentro de los datos cifrados
+// con la contraseña, nunca en el log (solo si está o no).
+const rutaToken = new URL('../plan/token.cifrado', import.meta.url);
+const tokenChat = leerTokenChat(clave, existsSync(rutaToken) ? readFileSync(rutaToken, 'utf8') : '');
+console.log(`Token del formulario de sensaciones: ${tokenChat ? 'guardado' : 'no hay'}.`);
+const rutaLugar = new URL('../plan/lugar.cifrado', import.meta.url);
+const lugar = leerLugarChat(clave, existsSync(rutaLugar) ? readFileSync(rutaLugar, 'utf8') : '');
+console.log(`Lugar del parte del tiempo: ${lugar ? 'sí' : 'no'}.`);
 
 const calendario = leerCalendario(process.env.PANEL_CARRERAS || '');
 const ftpHist = conFtpStrava(leerFtp(process.env.PANEL_FTP || '', ftp), cache.ftpStrava);
@@ -323,6 +344,8 @@ const datos = {
     carreras,
     sensaciones: sens,
     intervals: intervals || [],
+    sens_chat: [{repo: process.env.GITHUB_REPOSITORY || null, pub: clavePublica(clave), token: tokenChat}],
+    lugar: lugar ? [lugar] : [],
     calendario,
     semana: [{horas: horasSemana}],
     ajustes: ajustesPlan,
@@ -332,4 +355,8 @@ const datos = {
 
 const sobre = cifrarPanel(datos, clave, REPO);
 writeFileSync(join(salida, 'data.enc.json'), JSON.stringify(sobre) + '\n');
+// Widget de iPhone «Entreno de hoy»: el widget no puede descifrar, así que se publica
+// sin cifrar solo el FTP actual, para poner los vatios de cada sesión (decidido por
+// Julio el 2026-12-15). Nada más va aquí.
+writeFileSync(join(salida, 'widget.json'), JSON.stringify({ftp}) + '\n');
 console.log(`Datos publicados y cifrados (${Math.round(Buffer.byteLength(sobre.data) / 1024)} KB). Peticiones a Strava: ${uso.llamadas}.`);

@@ -6,6 +6,7 @@
   const P = window.pe;
   const {addDias, difDias, lunesDe} = P;
   const SEMANA_DEFECTO = [0, 1.5, 1.5, 1.5, 0, 5, 3.5];
+  const HOLGURA = 1.5;   // el plan puede pedir hasta un 50 % más de horas cada día de entreno
   const DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
   const r4 = (h) => Math.round(h * 4) / 4;
   const tssDe = (h, iF) => Math.round(h * iF * iF * 100);
@@ -19,6 +20,7 @@
     tempo: {n: 'Tempo', iF: 0.76, z: [76, 90], d: '2–3 × 20 min en Z3, 5 min suaves entre bloques.'},
     ss: {n: 'Sweet spot', iF: 0.8, z: [88, 94], d: '3 × 15 min al 88–94 % del FTP, 5 min suaves entre series.'},
     umbral: {n: 'Umbral', iF: 0.83, z: [95, 105], d: '2 × 20 min (o 4 × 8 min) al 95–105 % del FTP, recuperando la mitad.'},
+    test: {n: "Test de FTP 2×8'", iF: 0.8, z: [100, 115], d: "Calentamiento 20' + 3×1' a ~320 W. Luego 2×8' a tope (salir a 335-340 W) con 10' suaves entre medias, y Z2 hasta completar. FTP = media de los dos × 0,88."},
     vo2: {n: 'VO2 máx', iF: 0.8, z: [110, 120], d: '5 × 4 min al 110–120 % del FTP con 4 min suaves entre series.'},
     fondo: {n: 'Fondo largo', iF: 0.7, z: [56, 75], d: 'Salida larga en Z2 con desnivel. Come cada 30–40 min y bebe a menudo.'},
     medio: {n: 'Fondo medio', iF: 0.7, z: [56, 85], d: 'Z2 con las subidas en tempo, sin pasar a umbral.'},
@@ -27,6 +29,38 @@
     carrera: {n: 'Carrera', iF: 0.75, d: 'Día de carrera. Sal a tu ritmo, come desde el principio y disfruta.'}
   };
   P.TIPOS_PLAN = TIPOS;
+
+  // Progresión de las sesiones de calidad: cada semana de carga sube un escalón (unos 5–10
+  // min más en zona); en la descarga no sube y el ciclo siguiente arranca en el último
+  // escalón alcanzado, sin reiniciarse. [series, minutos, recuperación en min]; la recuperación 'm' es la mitad.
+  const ESCALERA = {
+    ss: [[3, 12, 5], [3, 15, 5], [3, 17, 5], [3, 20, 5], [2, 30, 8], [3, 25, 6], [2, 40, 10], [3, 30, 8]],
+    umbral: [[4, 8, 'm'], [3, 12, 'm'], [4, 10, 'm'], [3, 15, 'm'], [2, 20, 'm'], [3, 17, 'm'], [2, 25, 'm'], [3, 20, 'm']],
+    tempo: [[2, 20, 5], [2, 25, 5], [3, 20, 5], [2, 30, 5], [3, 25, 5], [2, 40, 8], [3, 30, 8]],
+    vo2: [[5, 3, 3], [6, 3, 3], [5, 4, 4], [6, 4, 4], [5, 5, 5], [6, 5, 5]],
+    fuerza: [[5, 5, 5], [6, 5, 5], [5, 6, 5], [6, 6, 5], [5, 8, 5], [4, 10, 5]]
+  };
+  // Ciclos de 4 semanas (3 de carga + 1 de descarga) contados desde una fecha fija, para que
+  // la descarga llegue de verdad y no se aleje cada semana.
+  const ANCLA = '2026-12-07';
+  const semanasDesdeAncla = (lunes) => Math.max(0, Math.round(difDias(ANCLA, lunes) / 7));
+  const nivelDe = (lunes) => { const w = semanasDesdeAncla(lunes); return 1 + 2 * Math.floor(w / 4) + Math.min(w % 4, 2); };
+  P.nivelPlan = nivelDe;
+  const ZONA_TXT = {ss: (z) => `al ${z[0]}–${z[1]} % del FTP`, umbral: (z) => `al ${z[0]}–${z[1]} % del FTP`, tempo: () => 'en Z3', vo2: (z) => `al ${z[0]}–${z[1]} % del FTP`, fuerza: () => 'en subida a 50–60 rpm en Z3'};
+  // Bloque principal según el nivel y lo que cabe en la duración (15' de calentamiento y 10' de vuelta).
+  P.estructuraSesion = (tipo, h, nivel) => {
+    const E = ESCALERA[tipo];
+    if (!E) return null;
+    const total = (h || 0) * 60 - 25;
+    let i = Math.max(0, Math.min(E.length - 1, Math.round(nivel || 0)));
+    const dur = ([n, m, r]) => n * m + (n - 1) * (r === 'm' ? m / 2 : r);
+    while (i > 0 && dur(E[i]) > total) i--;
+    const [n, m, r] = E[i], rec = r === 'm' ? m / 2 : r;
+    const z = TIPOS[tipo].z;
+    const base = tipo === 'fuerza' ? 'Base en Z2 con ' : '';
+    return `${base}${n} × ${m} min ${ZONA_TXT[tipo](z)}, ${String(rec).replace('.', ',')} min suaves entre series (${n * m} min en zona).`;
+  };
+  const queHacer = (tipo, h, nivel) => P.estructuraSesion(tipo, h, nivel) || TIPOS[tipo].d;
 
   // Fase según los días que faltan para la carrera A (contados desde el jueves de la semana).
   const faseDe = (dias) => (dias >= 113 ? 'Base' : dias >= 57 ? 'Construcción' : dias >= 22 ? 'Específico' : dias >= 11 ? 'Pico' : 'Puesta a punto');
@@ -91,7 +125,7 @@
     const variables = [];
     for (const s of S) {
       if (!activo(s.i) || s.h || s.tipo === 'descanso' || s.tipo === 'carrera') continue;
-      if (['ss', 'umbral', 'vo2', 'tempo', 'fuerza'].includes(s.tipo)) s.h = Math.min(s.dispo, s.tipo === 'vo2' ? 1.25 : 1.5);
+      if (['ss', 'umbral', 'vo2', 'tempo', 'fuerza', 'test'].includes(s.tipo)) s.h = Math.min(s.dispo, s.tipo === 'vo2' ? 1.25 : 1.5);
       else if (s.tipo === 'recup') s.h = Math.min(s.dispo, 1);
       else if (s.tipo === 'activacion') s.h = Math.min(s.dispo, 1);
       else variables.push(s);
@@ -131,7 +165,7 @@
         return e ? Math.min(14, e.horas) : r.prioridad === 'A' ? 10 : 4;
       };
       // Semanas: fase, tipo (carga, descarga, carrera o puesta a punto) y factor de carga.
-      let k = 0;
+      let k = semanasDesdeAncla(lunes0);
       const semanasBase = [];
       for (let i = 0; i < nSem; i++) {
         const lunes = addDias(lunes0, 7 * i), domingo = addDias(lunes, 6);
@@ -146,15 +180,22 @@
         else if (hayB) { tipo = 'carrera'; f = 0.55; k = 0; }
         else if (k % 4 === 3) { tipo = 'descarga'; f = 0.6; k++; }
         else { k++; f = [1, 1.05, 1.1][(k - 1) % 4] || 1; }
-        semanasBase.push({lunes, fase, tipo, f, carreras, tssCarreras});
+        semanasBase.push({lunes, fase, tipo, f, carreras, tssCarreras, nivel: nivelDe(lunes)});
       }
+      // Carga real de las 3 semanas completas anteriores (lunes a domingo).
+      const cargaReciente = [1, 2, 3].map((i) => { const l = addDias(lunes0, -7 * i), fin = addDias(l, 6); return C.filter((r) => r.fecha >= l && r.fecha <= fin).reduce((a, r) => a + r.carga, 0); })
+        .reduce((a, x) => a + x, 0) / 3;
+      // Las horas de tu reparto son la referencia de qué días entrenas, no un tope: el plan
+      // puede pedir hasta un 50 % más esos días si la carga lo necesita.
+      const dispoPlan = dispo.map((h) => h * HOLGURA);
       // Genera el plan completo con unas horas por semana dadas (para el plan y para
       // comparar escenarios de horas).
       const generar = (dispoDe) => {
         const semanas = semanasBase.map((x) => ({...x}));
-        // Carga base de las semanas de carga: sube en línea recta desde tu forma actual
+        // Carga base de las semanas de carga: sube en línea recta desde la carga que llevas de
+        // verdad (media de las 3 últimas semanas, nunca menos de la que mantiene tu forma)
         // hasta la que lleva la forma al objetivo justo antes de la puesta a punto.
-        const b0 = Math.max(150, 7 * c.hoy.ctl);
+        const b0 = Math.max(150, 7 * c.hoy.ctl, cargaReciente);
         const iniTaper = semanas.findIndex((s) => s.tipo === 'puesta');
         const nCarga = iniTaper < 0 ? semanas.length : iniTaper;
         const capa = semanas.map((s) => capacidad({lunes: s.lunes, fase: s.fase, tipo: s.tipo, dispo: dispoDe(s), carreras: s.carreras, durCarrera, ajustes}));
@@ -196,7 +237,7 @@
         const r = conTaper((flo + fhi) / 2);
         return {...r, limitado, horas: r.out.reduce((a, x) => a + x.h, 0)};
       };
-      const {out, llegada, limitado, horas: horasBase} = generar(() => dispo);
+      const {out, llegada, limitado} = generar(() => dispoPlan);
       // Escenarios de horas: con qué forma y frescura llegarías a la carrera con más tiempo
       // en los bloques clave o con un fin de semana largo al mes.
       const totalBase = dispo.reduce((a, x) => a + x, 0) || 1;
@@ -215,7 +256,7 @@
         {id: 'finde', nombre: `${fh(totalBase)} h + un finde largo al mes (+3,5 h)`,
           fn: (x) => (x.tipo === 'carga' && x.fase !== 'Puesta a punto' && iSem.get(x.lunes) % 4 === 2 ? dispo.map((h, d) => h + (d === 5 ? 2 : d === 6 ? 1.5 : 0)) : dispo)}
       ].map((e) => {
-        const r = e.fn ? generar(e.fn) : {out, llegada, limitado, horas: horasBase};
+        const r = generar(e.fn || (() => dispo));
         const ll = r.llegada || {ctl: Math.round(c.hoy.ctl), tsb: Math.round(c.hoy.tsb)};
         return {id: e.id, nombre: e.nombre, ctl: ll.ctl, tsb: ll.tsb, pico: Math.max(...r.out.filter((x) => x.tipo !== 'puesta').map((x) => x.ctl)), extra: e.fn ? Math.round(semanasBase.reduce((a, x) => a + e.fn(x).reduce((b, h) => b + h, 0) - totalBase, 0)) : 0};
       }).map((e) => ({...e, alcanza: e.pico >= c.objetivo - 1}));
@@ -238,7 +279,7 @@
         const objetivoResto = Math.max(previstoResto * 0.6, Math.min(previstoResto * 1.15, s0.tss - hecho));
         const fijos = {};
         for (const d of s0.sesiones) if (d.i < desde) fijos[d.i] = {tipo: d.tipo, h: d.h, tss: real.get(d.fecha)?.tss || 0};
-        const A2 = construir({lunes: lunes0, fase: s0.fase, tipo: s0.tipo, target: objetivoResto + hecho, dispo, carreras: s0.carreras, durCarrera, dias: [desde, 6], fijos, ajustes});
+        const A2 = construir({lunes: lunes0, fase: s0.fase, tipo: s0.tipo, target: objetivoResto + hecho, dispo: dispoPlan, carreras: s0.carreras, durCarrera, dias: [desde, 6], fijos, ajustes});
         if (Math.abs(objetivoResto - previstoResto) > Math.max(25, previstoResto * 0.1)) ajuste = {previsto: Math.round(previstoResto), nuevo: Math.round(objetivoResto), sesiones: A2};
       }
       const dias = s0.sesiones.map((d) => {
@@ -270,7 +311,7 @@
         b.tss = carga.length ? carga.reduce((a, s) => a + s.tss, 0) / carga.length : b.semanas.reduce((a, s) => a + s.tss, 0) / b.semanas.length;
         b.foco = FOCO[b.fase];
       }
-      return {A, hoy, dispo, horasDispo: dispo.reduce((a, x) => a + x, 0), objetivo: c.objetivo, limitado,
+      return {A, hoy, dispo, horasDispo: dispo.reduce((a, x) => a + x, 0), horasTope: dispoPlan.reduce((a, x) => a + x, 0), cargaReciente: Math.round(cargaReciente), objetivo: c.objetivo, limitado,
         semana: {...s0, hecho: Math.round(hecho), dias, ajuste: ajuste && {previsto: ajuste.previsto, nuevo: ajuste.nuevo}},
         semanas: out.map((s) => ({...s, largo: Math.max(0, ...s.sesiones.map((d) => (d.tipo === 'carrera' ? 0 : d.h))), claves: s.sesiones.filter((d) => !['descanso', 'z2', 'recup'].includes(d.tipo)).map((d) => d.tipo)})),
         historia, bloques, escenarios, llegada: llegada ? {ctl: llegada.ctl, tsb: llegada.tsb} : {ctl: Math.round(c.hoy.ctl), tsb: Math.round(c.hoy.tsb)}};
@@ -305,7 +346,7 @@
       bloques.push(P.nodo('p', 'pe-s', 'Lo que hiciste:'), ul);
     }
     P.ficha({titulo: d.carrera ? d.carrera.nombre : t.n, sub: `${d.dia} ${P.fFecha(P.parse(d.fecha))} · Fase ${s.fase.toLowerCase()} · ${tipoSemana(s).toLowerCase()}`,
-      datos: [['Qué hacer', t.d], ['Duración', d.h ? fH(d.h) : null], ['Vatios', vatios(d.tipo)], ['Carga prevista', d.tss ? `${d.tss} TSS` : null],
+      datos: [['Qué hacer', queHacer(d.tipo, d.h, s.nivel)], ['Duración', d.h ? fH(d.h) : null], ['Vatios', vatios(d.tipo)], ['Carga prevista', d.tss ? `${d.tss} TSS` : null],
         ['Reajustado', d.nuevo ? `${TIPOS[d.nuevo.tipo].n} · ${fH(d.nuevo.h)} · ${d.nuevo.tss} TSS` : null],
         ['Ajuste', d.ajustado ? 'Cambiado en tu revisión semanal' : null], ['Hecho', d.real ? `${fH(d.real.h)} · ${d.real.tss} TSS` : null], ['Estado', d.estado ? ESTADO[d.estado][0] : null]], bloques});
   };
@@ -314,7 +355,7 @@
     const p = plan();
     el.replaceChildren();
     if (!p) return;
-    el.append(`Generado con tu forma, tu FTP y ${P.f1(p.horasDispo).replace(',0', '')} h por semana hasta la ${p.A.nombre}. Se recalcula con cada actualización de Strava según lo que haces. `);
+    el.append(`Generado con tu forma, tu carga de las últimas semanas (${P.fInt(p.cargaReciente)} TSS de media) y tu FTP hasta la ${p.A.nombre}. Manda la carga: las horas de cada semana son las que hacen falta para cumplirla. Se recalcula con cada actualización de Strava según lo que haces. `);
     const rv = dash.data('revision').data?.[0]?.fecha;
     const dias = rv ? P.difDias(rv, dash.hoyLocal()) : null;
     el.append(P.nodo('span', dias == null || dias > 8 ? 'pe-warn' : '', rv ? `Última revisión semanal: ${FECHA_LARGA(rv)}${dias === 0 ? ' (hoy)' : dias === 1 ? ' (ayer)' : ` (hace ${dias} días)`}.` : 'Primera revisión semanal: el lunes a las 7:52.'));
@@ -389,7 +430,7 @@
       stat('Semana más cargada', P.fInt(pico), 'TSS', `${fH(p.semanas.find((s) => s.tss === pico).h)} de entreno`),
       stat('Llegada prevista', `${P.fInt(p.llegada.ctl)} · ${p.llegada.tsb > 0 ? '+' : ''}${P.fInt(p.llegada.tsb)}`, '', 'Forma · frescura el día de la carrera', p.llegada.tsb >= 3 && p.llegada.tsb <= 20 ? 'pe-ok' : 'pe-warn'));
     el.append(tiles);
-    if (p.limitado) el.append(P.nodo('p', 'pe-alerta pe-alerta-warn', `Con ${P.f1(p.horasDispo).replace(',0', '')} h por semana no llegas a la forma objetivo (${p.objetivo}). Si puedes, añade horas en el secreto PANEL_SEMANA, sobre todo el fin de semana.`));
+    if (p.limitado) el.append(P.nodo('p', 'pe-alerta pe-alerta-warn', `Ni con hasta ${P.f1(p.horasTope).replace(',0', '')} h por semana llegas a la forma objetivo (${p.objetivo}). Hará falta más tiempo, sobre todo el fin de semana.`));
     const fig = P.nodo('div', 'pe-fig pe-plan-fig'); el.append(fig);
     grafico(fig, p);
     const ley = P.nodo('p', 'pe-sub pe-plan-ley');
@@ -538,6 +579,31 @@
 
   // ---------- Vista «Hoy»: lo que toca hoy y cómo estás ---------------------------------
   const FECHA_LARGA = (f) => { const d = P.parse(f); return `${DIAS[(d.getUTCDay() + 6) % 7].toLowerCase()} ${d.getUTCDate()} de ${['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'][d.getUTCMonth()]}`; };
+  // Semáforo: qué hacer hoy con la sesión según la carga y tus sensaciones.
+  const DURAS = new Set(['ss', 'umbral', 'vo2', 'test', 'tempo', 'fuerza', 'fondo', 'simulacro', 'medio']);
+  const SEM_N = {verde: 'Verde', ambar: 'Ámbar', rojo: 'Rojo'};
+  P.fraseSemaforo = (color, tipo) => {
+    const dura = DURAS.has(tipo), libre = !tipo || tipo === 'descanso';
+    if (color === 'verde') return libre ? 'Todo en orden: disfruta del descanso.' : 'Todo en orden: haz la sesión tal cual.';
+    if (color === 'ambar') return libre ? 'Descansa de verdad hoy: te viene bien.' : dura ? 'Hazla, pero suavízala: quita una serie o ve a la parte baja de la zona. Si en el calentamiento las piernas no responden, cámbiala por Z2.' : 'Hazla tal cual, sin alargarla.';
+    return libre ? 'Descansa: hoy toca recuperar.' : dura ? 'Hoy no: cambia la sesión por 1 h muy suave o descansa.' : 'Como mucho 1 h muy suave, o descansa.';
+  };
+  function semaforo(d) {
+    const S = dash.data('semaforo').data;
+    if (!S) return null;
+    const tipo = d ? (d.carrera ? 'carrera' : d.nuevo?.tipo || d.tipo) : null;
+    const hecho = !!(d && d.real && CUMPLIDO.has(d.estado));
+    const caja = P.nodo('div', `pe-semaforo pe-sem-${S.color}`);
+    caja.append(P.nodo('span', 'pe-sem-luz'));
+    const txt = P.nodo('div');
+    txt.append(P.nodo('b', null, `Semáforo ${SEM_N[S.color].toLowerCase()}`));
+    txt.append(P.nodo('p', 'pe-s', hecho ? 'Sesión de hoy ya hecha. Mañana se recalcula con tus notas.' : tipo === 'carrera' ? 'Día de carrera: sal a tu ritmo.' : P.fraseSemaforo(S.color, tipo)));
+    const por = S.motivos.length ? `Por: ${S.motivos.join(', ')}.` : 'Carga equilibrada y buenas sensaciones.';
+    txt.append(P.nodo('p', 'pe-s pe-sem-por', S.sinNotas ? `${por} Sin notas de hoy: apúntalas en «Anotar cómo estás» para afinarlo.` : por));
+    caja.append(txt);
+    return caja;
+  }
+
   dash.draw('hoy_vista', (el) => {
     const p = plan(), H = dash.data('hoy').data, cm = dash.data('camino');
     const c = cm.status === 'ok' ? cm.data : null;
@@ -553,7 +619,7 @@
       caja.append(tit);
       const linea = [h ? fH(h) : null, tss ? `${tss} TSS` : null, tipo !== 'carrera' ? vatios(tipo) : null].filter(Boolean).join(' · ');
       if (linea) caja.append(P.nodo('p', 'pe-hoy-l', linea));
-      caja.append(P.nodo('p', 'pe-s', t.d));
+      caja.append(P.nodo('p', 'pe-s', queHacer(tipo, h, s?.nivel)));
       if (d.ajustado) caja.append(P.nodo('p', 'pe-s pe-plan-aj', 'Ajustado en tu revisión semanal'));
       else if (d.nuevo) caja.append(P.nodo('p', 'pe-s pe-plan-aj', 'Reajustado según lo que llevas de semana'));
       if (d.real) {
@@ -565,6 +631,8 @@
       caja.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); fichaSesion(d, s); } });
     } else caja.append(P.nodo('p', 'pe-s', 'Añade una carrera A en el calendario para ver aquí la sesión de cada día.'));
     el.append(caja);
+    const sem = semaforo(d);
+    if (sem) el.insertBefore(sem, caja);
     // Mañana
     const iHoy = p ? p.semana.dias.findIndex((x) => x.hoy) : -1;
     const man = iHoy >= 0 && iHoy < 6 ? p.semana.dias[iHoy + 1] : p?.semanas?.[1] ? null : null;
@@ -577,7 +645,13 @@
         stat('Forma', P.fInt(H.forma), c && !c.sinA ? `/ ${c.objetivo}` : '', `${H.rampa >= 0 ? '+' : '−'}${P.f1(Math.abs(H.rampa))} esta semana`));
     }
     if (c && !c.sinA) st.append(stat(c.A.nombre.replace(/^(la|el)\s+/i, ''), P.fInt(c.dias), c.dias === 1 ? 'día' : 'días', s ? `Semana: ${P.fInt(s.hecho)} / ${P.fInt(s.tss)} TSS` : c.fase));
-    if (st.children.length) el.append(st);
+    // Columna lateral (en pantalla ancha): estado y tiempo. El de mañana, desde las 17 h.
+    const lado = P.nodo('div', 'pe-hoy-lado');
+    if (st.children.length) lado.append(st);
+    const manana = new Date(Date.parse(`${hoy}T12:00:00Z`) + 864e5).toISOString().slice(0, 10);
+    const tiempo = P.tiempoHoy?.(hoy, new Date().getHours() >= 17 ? manana : null);
+    if (tiempo) lado.append(tiempo);
+    if (lado.children.length) el.append(lado);
     if (H?.alertas?.length) for (const [nivel, txt] of H.alertas) el.append(P.nodo('p', `pe-alerta pe-alerta-${nivel}`, txt));
     const S = dash.data('sens').data;
     if (S?.alertas?.length) for (const [nivel, txt] of S.alertas) el.append(P.nodo('p', `pe-alerta pe-alerta-${nivel}`, txt));

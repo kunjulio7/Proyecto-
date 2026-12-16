@@ -1,16 +1,22 @@
 # Ajustes del plan de entrenamiento que el panel respeta (los escribe Claude en la
 # revisión de los lunes o cuando se lo pides). Uno por línea:
 #   AAAA-MM-DD | tipo | horas (opcional)
-# Tipos: descanso, recuperacion, z2, fuerza, tempo, sweet spot, umbral, vo2,
+# Tipos: descanso, recuperacion, z2, fuerza, tempo, sweet spot, umbral, test, vo2,
 #        fondo largo, fondo medio, simulacro, activacion
 # Los días con ajuste se mantienen y el resto de la semana se recalcula alrededor.
 # La línea «# revisado: AAAA-MM-DD» marca la última revisión semanal (el panel la muestra).
-# revisado: 2026-12-07
-2026-12-09 | recuperacion | 1
-2026-12-10 | sweet spot | 1,5
-2026-12-11 | descanso
-2026-12-12 | fondo largo | 3,5
-2026-12-13 | recuperacion | 1
-2026-12-17 | z2 | 1
-2026-12-18 | descanso
-2026-12-19 | umbral | 2
+# revisado: 2026-12-14
+2026-12-14 | descanso
+2026-12-15 | z2 | 1,5
+2026-12-16 | sweet spot | 2
+2026-12-17 | z2 | 1,5
+2026-12-18 | activacion | 1
+2026-12-19 | test | 2,5
+2026-12-20 | fondo largo | 5
+2026-12-21 | descanso
+2026-12-22 | sweet spot | 2
+2026-12-23 | z2 | 2
+2026-12-24 | fuerza | 1,5
+2026-12-25 | recuperacion | 1
+2026-12-26 | fondo largo | 5,5
+2026-12-27 | fondo medio | 3,5

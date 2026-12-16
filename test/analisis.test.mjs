@@ -28,3 +28,31 @@ test('desacoplamiento aeróbico', () => {
   assert.equal(desacoplamiento(t, t.map(() => 200), t.map((i) => (i < 3600 ? 130 : 140))), 7.1);
   assert.equal(desacoplamiento(seg(1000), seg(1000).map(() => 200), seg(1000).map(() => 130)), null, 'menos de 1 h');
 });
+
+test('durabilidad: potencia tras 2.000 y 3.000 kJ', async () => {
+  const {durabilidad} = await import('../scripts/analisis.mjs');
+  // 4 h: 3 h a 200 W (2.160 kJ) y luego 1 h a 250 W → tras 2.000 kJ el mejor de 20 min es 250 W.
+  const t = [], w = [];
+  for (let i = 0; i < 4 * 3600; i++) { t.push(i); w.push(i < 3 * 3600 ? 200 : 250); }
+  const d = durabilidad(t, w);
+  assert.equal(d.kj, Math.round((3 * 3600 * 200 + 3600 * 250) / 1000));
+  assert.equal(d.k2000[1200], 250); assert.equal(d.k2000[300], 250);
+  assert.equal(d.k3000, undefined);   // 3.060 kJ al final: no quedan 5 min por delante
+  assert.equal(durabilidad([0, 1, 2], [100, 100, 100]), null);
+});
+
+test('ritmo en las subidas: primera y segunda mitad', async () => {
+  const {ritmoSubidas} = await import('../scripts/analisis.mjs');
+  // 2 h: llano a 150 W y subidas al 6 % a 240 W (1ª mitad) y 200 W (2ª mitad), 20 min cada una.
+  const t = [], w = [], alt = [], dist = [];
+  let a = 0, d = 0;
+  for (let i = 0; i < 7200; i++) {
+    const sube = (i >= 1200 && i < 2400) || (i >= 4800 && i < 6000);
+    const v = sube ? 4 : 9;
+    t.push(i); w.push(sube ? (i < 3600 ? 240 : 200) : 150); dist.push(d); alt.push(a);
+    d += v; if (sube) a += v * 0.06;
+  }
+  const r = ritmoSubidas(t, w, alt, dist);
+  assert.ok(Math.abs(r.s1 - 240) <= 6, String(r.s1)); assert.ok(Math.abs(r.s2 - 200) <= 6, String(r.s2));
+  assert.equal(ritmoSubidas([0, 1], [100, 100], [0, 0], [0, 5]), null);
+});

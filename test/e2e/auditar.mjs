@@ -12,7 +12,7 @@ import {createServer} from 'node:http';
 import {readFileSync, existsSync, mkdirSync, writeFileSync} from 'node:fs';
 import {extname, join} from 'node:path';
 import {cifrarPanel} from '../../scripts/cifrado.mjs';
-import {datosPrueba} from './datos-prueba.mjs';
+import {datosPrueba, tiempoPrueba, TOKEN_PRUEBA} from './datos-prueba.mjs';
 
 const SITE = new URL('../../site/', import.meta.url).pathname;
 const CLAVE = 'prueba';
@@ -70,6 +70,9 @@ for (const esc of escenarios) {
     await ctx.clock.resume();
     const page = await ctx.newPage();
     if (safari) await page.addInitScript(fechaEstricta);
+    // Parte del tiempo inventado: sin red real y siempre igual.
+    await page.route('https://api.open-meteo.com/**', (r) => r.fulfill({contentType: 'application/json', headers: {'access-control-allow-origin': '*'},
+      body: JSON.stringify(tiempoPrueba(esc.ahora.slice(0, 10)))}));
     page.on('pageerror', (e) => nota(esc.nombre, etiqueta, `Error JS: ${e.message}`));
     page.on('console', (m) => { if (m.type() === 'error') nota(esc.nombre, etiqueta, `console.error: ${m.text().slice(0, 200)}`); });
     await page.goto(url);
@@ -82,6 +85,9 @@ for (const esc of escenarios) {
       nota(esc.nombre, etiqueta, `El panel no llega a mostrarse (visible: ${estado})`); await ctx.close(); continue;
     }
     await page.waitForTimeout(500);
+    // El token guardado (cifrado) en el panel llega solo al dispositivo que lo abre.
+    const tok = await page.evaluate(() => [localStorage.getItem('pe-gh-token'), document.getElementById('sens-token')?.hidden]).catch(() => [null]);
+    if (tok[0] !== TOKEN_PRUEBA || tok[1] !== true) nota(esc.nombre, etiqueta, `el token del panel no llegó al dispositivo (${tok[0] ? 'otro' : 'ninguno'})`);
     const r = await page.evaluate(() => {
       const out = {malos: [], anchos: [], vacios: []};
       const W = document.documentElement.clientWidth;

@@ -10,6 +10,19 @@ const r2 = (x) => Math.round(x * 100) / 100;
 const dia = (d) => d.toISOString().slice(0, 10);
 
 // `hoy`: AAAA-MM-DD del último día con datos. `vacio`: sin actividades (usuario nuevo).
+// Respuesta inventada de Open-Meteo (dos días desde `dia`, horas locales).
+export function tiempoPrueba(dia) {
+  const dias = [dia, new Date(Date.parse(`${dia}T12:00:00Z`) + 864e5).toISOString().slice(0, 10)];
+  const time = dias.flatMap((d) => Array.from({length: 24}, (_, h) => `${d}T${String(h).padStart(2, '0')}:00`));
+  const h = (t) => +t.slice(11, 13);
+  return {
+    hourly: {time, temperature_2m: time.map((t) => 4 + 10 * Math.sin(Math.PI * Math.max(0, h(t) - 6) / 18)), precipitation_probability: time.map((t) => (h(t) > 16 ? 70 : 10)),
+      precipitation: time.map(() => 0), wind_speed_10m: time.map(() => 12), wind_gusts_10m: time.map((t) => (h(t) > 14 ? 55 : 25)), weather_code: time.map(() => 2)},
+    daily: {time: dias, weather_code: [2, 61], temperature_2m_max: [14, 11], temperature_2m_min: [2, 5], precipitation_probability_max: [70, 80],
+      wind_speed_10m_max: [20, 15], wind_gusts_10m_max: [55, 30], sunrise: dias.map((d) => `${d}T08:10`), sunset: dias.map((d) => `${d}T17:45`)}
+  };
+}
+export const TOKEN_PRUEBA = 'github_pat_' + 'prueba0123'.repeat(4);
 export function datosPrueba({hoy = '2026-12-01', anios = 4, vacio = false} = {}) {
   semilla = 42;
   const fin = new Date(hoy + 'T00:00:00Z');
@@ -34,7 +47,11 @@ export function datosPrueba({hoy = '2026-12-01', anios = 4, vacio = false} = {})
       const curva = {};
       for (const s of DURACIONES) if (s <= horas * 3600) curva[s] = Math.round(ftp * (1 + 2.2 * Math.exp(-s / 40) + 0.35 * Math.exp(-s / 600)) * (s > 3600 ? 0.95 - (s - 3600) / 80000 : 1) * (0.85 + rnd() * 0.15));
       const zw = zonasPotencia(ftp).map((_, i) => Math.round(horas * 3600 * [0.2, 0.45, 0.2, 0.08, 0.04, 0.02, 0.01][i]));
-      detalles.push({id, fecha, deporte, curva, zfc: [0.1, 0.5, 0.3, 0.08, 0.02].map((p) => Math.round(p * horas * 3600)), zw, dec: horas >= 1 ? r2(1 + rnd() * 8) : null, v: 2});
+      const kj = Math.round((np - 15) * horas * 3.6);
+      const dur = kj >= 2000 ? {kj, k2000: {300: Math.round(curva[300] * (0.82 + rnd() * 0.12)), 1200: Math.round(curva[1200] * (0.85 + rnd() * 0.12))},
+        ...(kj >= 3000 ? {k3000: {300: Math.round(curva[300] * (0.78 + rnd() * 0.12)), 1200: Math.round(curva[1200] * (0.8 + rnd() * 0.12))}} : {})} : null;
+      detalles.push({id, fecha, deporte, curva, zfc: [0.1, 0.5, 0.3, 0.08, 0.02].map((p) => Math.round(p * horas * 3600)), zw, dec: horas >= 1 ? r2(1 + rnd() * 8) : null, dur, sim: horas >= 4 ? {s1: Math.round(205 + rnd() * 40), s2: Math.round(180 + rnd() * 35), t1: 2400, t2: 2000} : null, v: 2});
+      if (horas >= 4 && rnd() < 0.6) sens.push({id, fecha, hc_gh: Math.round(50 + rnd() * 40)});
     }
     if (d >= new Date(fin - 90 * 864e5) && rnd() < 0.6) sens.push({id, fecha, rpe: 3 + Math.floor(rnd() * 6), piernas: 3 + Math.floor(rnd() * 6), ...(rnd() < 0.5 ? {sueno: 5 + Math.floor(rnd() * 4)} : {sueno_h: 6 + Math.floor(rnd() * 3)})});
     if (acts.at(-1).prs) segmentos.push({segmento: 'Puerto de prueba', segmento_id: '77', tiempo_s: 600 + Math.floor(rnd() * 200), distancia_m: 3200, pendiente: 6.1, pr_rank: 1, kom_rank: null, actividad: id, actividad_nombre: acts.at(-1).nombre, fecha});
@@ -70,11 +87,12 @@ export function datosPrueba({hoy = '2026-12-01', anios = 4, vacio = false} = {})
       ftp_hist: leerFtp(`${yH - 2}-01-01=260; ${yH - 1}-03-01=275; ${yH}-02-01=290`, ftp),
       perfil: [{nombre: 'Prueba', nombre_completo: 'Ciclista de Prueba', peso_kg: 72}],
       material: [{id: 'b1', tipo: 'Bici', nombre: 'MTB de prueba', km: 12000, retirado: false}, {id: 'b2', tipo: 'Bici', nombre: 'Gravel vieja', km: 8000, retirado: true}],
-      detalles, segmentos, carreras, sensaciones: sens,
       intervals: vacio ? [] : Array.from({length: 200}, (_, i) => {
         const d = new Date(Date.parse(hoy + 'T00:00:00Z') - (199 - i) * 864e5).toISOString().slice(0, 10);
         return {fecha: d, ctl: 40 + i / 10, atl: 45 + (i % 9), eftp: i === 190 ? 288 : null, vfc: 55 + (i % 5), fc_reposo: 48, sueno_h: 7, sueno_nota: null, peso: 71.5};
       }),
+      detalles, segmentos, carreras, sensaciones: sens, sens_chat: [{repo: 'prueba/panel', pub: 'JQ2Xn9uvc8C4dYqVK7F//lwLDhR2Xq63qGwmpgHc32c=', token: TOKEN_PRUEBA}],
+      lugar: [{nombre: 'Pueblo de Prueba', lat: 40, lon: -0.1}],
       calendario: leerCalendario(`${yC}-02-21 | Castellón Gravel Race | B\n${yC}-04-03 | Vuelta Ibiza | B\n${yC}-05-01 | Gigante Small | B\n${yC}-06-05 | Gigante de Piedra | A\n${yC}-09-18 | Pedals de Foc | C`),
       semana: [{horas: [...SEMANA_DEFECTO]}],
       ajustes: [{fecha: hoy, tipo: 'z2', h: 1.5}]

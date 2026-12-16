@@ -77,6 +77,14 @@ test('TSS por potencia y respaldo por esfuerzo relativo', () => {
   assert.equal(T.porId.get('sin').tss, 128);         // calibrado con las salidas que tienen ambos
 });
 
+test('caminatas: hrTSS con pulso, 15 por hora sin pulso', () => {
+  const acts = [act('a', '2026-05-01T10:00:00', {deporte: 'Walk', np: null, horas: 2, fc: null, esfuerzo: null}),
+    act('b', '2026-05-02T10:00:00', {deporte: 'Walk', np: null, horas: 1, fc: 109, esfuerzo: 20})];
+  const T = panel('2026-06-01T12:00:00', {...base, zonas: [{ftp: 300, fc_zonas: [0, 115, 144, 158, 172]}], actividades: acts}).data('tss').data;
+  assert.equal(T.porId.get('a').tss, 30);
+  assert.equal(T.porId.get('b').tss, 25);   // 1 h · ((109−60)/(158−60))² · 100
+});
+
 test('TSS antes del primer FTP apuntado usa el más antiguo, no el actual', () => {
   const acts = [act('v', '2023-05-01T10:00:00', {np: 240, horas: 2}), act('n', '2026-05-01T10:00:00', {np: 240, horas: 2})];
   const T = panel('2026-06-01T12:00:00', {...base, actividades: acts, ftp_hist: [{desde: '2024-01-01', ftp: 240}, {desde: '2026-01-01', ftp: 300}]}).data('tss').data;
@@ -128,8 +136,8 @@ test('plan: bloques hasta la carrera A, semanas 3+1 y forma al objetivo', () => 
   assert.ok(p.llegada.tsb >= 0 && p.llegada.tsb <= 25, `llega fresco (${p.llegada.tsb})`);
   assert.equal(p.limitado, false);
   assert.ok(Math.max(...p.semanas.map((s) => s.ctl)) >= p.objetivo - 3 || p.limitado, 'alcanza la forma objetivo o avisa');
-  // Nunca pide más horas de las disponibles salvo el simulacro de la fase específica.
-  for (const s of p.semanas) if (!s.claves.includes('simulacro') && s.tipo !== 'carrera' && s.tipo !== 'puesta') assert.ok(s.h <= p.horasDispo + 0.01, `${s.lunes}: ${s.h} h`);
+  // Nunca pide más horas del tope (reparto + 50 %) salvo el simulacro de la fase específica.
+  for (const s of p.semanas) if (!s.claves.includes('simulacro') && s.tipo !== 'carrera' && s.tipo !== 'puesta') assert.ok(s.h <= p.horasTope + 0.01, `${s.lunes}: ${s.h} h`);
 });
 
 test('plan: la semana en curso marca lo hecho y reajusta el resto', () => {
@@ -252,4 +260,103 @@ test('Intervals: forma comparada, eFTP y avisos de bienestar', () => {
   const txt = I.alertas.map((a) => a[1]).join(' | ');
   assert.match(txt, /VFC/); assert.match(txt, /reposo/);
   assert.equal(panel('2026-12-12T12:00:00', {...base, actividades: historial()}).data('intervals_cmp').data, null);
+});
+
+test('plan: el test de FTP se ve con su nombre y su descripción', () => {
+  const D = {...base, actividades: historial(), calendario: cal2027};
+  const p = panel('2026-12-01T07:00:00', {...D, ajustes: [{fecha: '2026-12-05', tipo: 'test', h: 2.5}]});
+  const sab = p.data('plan').data.semana.dias[5];
+  assert.equal(sab.tipo, 'test'); assert.equal(sab.h, 2.5); assert.ok(sab.tss > 0);
+  const T = p.__ctx.window.pe.TIPOS_PLAN.test;
+  assert.match(T.n, /Test de FTP/); assert.match(T.d, /0,88/);
+});
+
+test('durabilidad: % de la potencia fresca de los 90 días previos', () => {
+  const acts = [act('a', '2026-11-01T09:00:00', {horas: 2}), act('b', '2026-11-20T08:00:00', {horas: 5})];
+  const detalles = [
+    {id: 'a', fecha: '2026-11-01T09:00:00', curva: {300: 340, 1200: 300}},
+    {id: 'b', fecha: '2026-11-20T08:00:00', curva: {300: 320, 1200: 280}, dur: {kj: 3500, k2000: {300: 300, 1200: 270}, k3000: {300: 280, 1200: 255}}}
+  ];
+  const D = panel('2026-12-01T12:00:00', {...base, actividades: acts, detalles}).data('durabilidad').data;
+  assert.equal(D.filas.length, 1);
+  assert.equal(D.filas[0].k2.pct, 90); assert.equal(D.filas[0].k3.pct, 85); assert.equal(D.filas[0].k2.w, 270);
+  assert.equal(D.k2.mejor8, 90);
+  assert.equal(panel('2026-12-01T12:00:00', {...base, actividades: acts, detalles: [detalles[0]]}).data('durabilidad').data, null);
+});
+
+test('simulacros: ritmo frente al techo y comida frente a 80–90 g/h', () => {
+  const acts = [act('l1', '2026-11-20T08:00:00', {horas: 5}), act('l2', '2026-11-27T08:00:00', {horas: 4})];
+  const detalles = [
+    {id: 'l1', fecha: '2026-11-20T08:00:00', sim: {s1: 222, s2: 215}},
+    {id: 'l2', fecha: '2026-11-27T08:00:00', sim: {s1: 245, s2: 190}}
+  ];
+  const sensaciones = [{id: 'l1', fecha: '2026-11-20T08:00:00', hc_g: 425}, {id: 'l2', fecha: '2026-11-27T08:00:00', hc_gh: 55}];
+  const D = panel('2026-12-01T12:00:00', {...base, actividades: acts, detalles, sensaciones}).data('simulacros').data;
+  assert.equal(D.filas[0].id, 'l2');
+  const [l2, l1] = D.filas;
+  assert.equal(l1.hc, 85); assert.equal(l1.ritmo, 5); assert.equal(l1.comida, 5); assert.equal(l1.nota, 10);
+  assert.equal(l2.caida, 22); assert.equal(l2.ritmo, 0); assert.equal(l2.comida, 1); assert.equal(l2.nota, 1);
+});
+
+test('semáforo: rojo con piernas muy flojas, verde con buenas notas, ámbar con dos señales flojas', () => {
+  const acts = historial();   // carga estable: solo cuentan las notas
+  const sem = (s) => panel('2026-12-01T12:00:00', {...base, actividades: acts, sensaciones: s}).data('semaforo').data;
+  const rojo = sem([{id: 'chat-2026-12-01', fecha: '2026-12-01T09:00:00', piernas: 2, animo: 5, sueno: 6}]);
+  assert.equal(rojo.color, 'rojo'); assert.match(rojo.motivos.join(), /piernas a 2/); assert.equal(rojo.sinNotas, false);
+  assert.equal(sem([{id: 'chat-2026-12-01', fecha: '2026-12-01T09:00:00', piernas: 8, sueno: 8, animo: 8}]).color, 'verde');
+  assert.equal(sem([{id: 'chat-2026-11-30', fecha: '2026-11-30T09:00:00', piernas: 5, sueno: 5}]).color, 'ambar');
+  // Notas de hace tres días no cuentan.
+  const viejo = sem([{id: 'x', fecha: '2026-11-28T09:00:00', piernas: 2}]);
+  assert.equal(viejo.color, 'verde'); assert.equal(viejo.sinNotas, true);
+  const P = panel('2026-12-01T12:00:00', {...base, actividades: acts}).__ctx.window.pe;
+  assert.match(P.fraseSemaforo('rojo', 'ss'), /Hoy no/); assert.match(P.fraseSemaforo('ambar', 'umbral'), /suavízala/); assert.match(P.fraseSemaforo('verde', 'z2'), /tal cual/);
+});
+
+test('potencia por temporada: eFTP, durabilidad y simulacros siguen el año elegido', () => {
+  const acts = [act('v', '2025-06-10T08:00:00', {horas: 5}), act('n', '2026-11-20T08:00:00', {horas: 5})];
+  const detalles = [
+    {id: 'v', fecha: '2025-06-10T08:00:00', curva: {300: 330, 1200: 300}, dur: {kj: 3200, k2000: {300: 300, 1200: 270}}, sim: {s1: 230, s2: 200}},
+    {id: 'n', fecha: '2026-11-20T08:00:00', curva: {300: 320, 1200: 290}, dur: {kj: 3200, k2000: {300: 300, 1200: 261}}, sim: {s1: 220, s2: 215}}
+  ];
+  const D = {...base, actividades: acts, detalles, ftp_hist: [{desde: '2025-01-01', ftp: 280}, {desde: '2026-03-01', ftp: 300}]};
+  const d = panel('2026-12-01T12:00:00', D);
+  d.setParams({inicio: '2025-01-01T00:00:00', fin: '2025-12-31T23:59:59'});
+  assert.equal(d.data('eftp').data.anio, 2025); assert.equal(d.data('eftp').data.p20, 300);
+  assert.deepEqual(d.data('durabilidad').data.filas.map((r) => r.id), ['v']);
+  assert.deepEqual(d.data('simulacros').data.filas.map((r) => r.id), ['v']);
+  assert.equal(d.data('ftp_anio').data, 280);
+  d.setParams({inicio: '2024-01-01T00:00:00', fin: '2024-12-31T23:59:59'});
+  assert.equal(d.data('durabilidad').data, null); assert.equal(d.data('eftp').data, null);
+  d.setParams({inicio: '2026-01-01T00:00:00', fin: '2026-12-31T23:59:59'});
+  assert.deepEqual(d.data('durabilidad').data.filas.map((r) => r.id), ['n']);
+  assert.equal(d.data('ftp_anio').data, 300);
+});
+
+test('plan: las sesiones de calidad progresan y la descarga llega cada 4 semanas', () => {
+  const d = panel('2026-12-16T12:00:00', {...base, actividades: historial(), calendario: cal2027});
+  const P = d.__ctx.window.pe, p = d.data('plan').data;
+  // Ciclos fijos desde el 7-12-2026: la descarga es la semana del 28-12, no se aleja.
+  assert.equal(p.semanas.find((s) => s.tipo === 'descarga').lunes, '2026-12-28');
+  assert.deepEqual(['2026-12-07', '2026-12-14', '2026-12-21', '2026-12-28', '2027-01-04', '2027-01-18'].map(P.nivelPlan), [1, 2, 3, 3, 3, 5]);
+  // Sweet spot: 3×15 → 3×17 → 3×20, y si no cabe en el tiempo baja un escalón.
+  assert.match(P.estructuraSesion('ss', 2, 1), /^3 × 15 min/);
+  assert.match(P.estructuraSesion('ss', 2, 2), /^3 × 17 min/);
+  assert.match(P.estructuraSesion('ss', 2, 3), /^3 × 20 min/);
+  assert.match(P.estructuraSesion('ss', 1.25, 3), /^3 × 12 min/);
+  assert.match(P.estructuraSesion('umbral', 1.5, 2), /4 × 10 min.*5 min suaves/);
+  assert.equal(P.estructuraSesion('z2', 2, 3), null);
+  assert.equal(p.semana.nivel, 2);
+});
+
+test('plan: parte de la carga real reciente y las horas no la recortan', () => {
+  const acts = historial().filter((a) => a.fecha < '2026-11-23');
+  // 23-11 a 13-12: 6 salidas por semana de ~120 TSS (≈ 720 TSS/semana).
+  for (let i = 0; i < 21; i++) { const f = new Date(Date.UTC(2026, 10, 23) + i * 864e5).toISOString().slice(0, 10); if (i % 7 !== 0) acts.push(act(`r${i}`, `${f}T09:00:00`, {np: 232, horas: 2})); }
+  const p = panel('2026-12-16T12:00:00', {...base, actividades: acts, calendario: cal2027}).data('plan').data;
+  assert.ok(Math.abs(p.cargaReciente - 717) < 15, `carga reciente ${p.cargaReciente}`);
+  const s1 = p.semanas[1];
+  assert.equal(s1.lunes, '2026-12-21');
+  assert.ok(s1.tss >= 0.95 * p.cargaReciente, `la semana del 21 no baja: ${s1.tss}`);
+  assert.ok(s1.h > p.horasDispo, `pide más horas que el reparto de referencia: ${s1.h} h`);
+  assert.ok(p.semanas[2].tipo === 'descarga' && p.semanas[2].tss < 0.75 * s1.tss);
 });

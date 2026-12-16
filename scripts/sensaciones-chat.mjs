@@ -1,0 +1,82 @@
+// Sensaciones que mandas por el chat (días sin actividad o notas del día), guardadas
+// cifradas en plan/sensaciones.cifrado. Cada línea es un mensaje cifrado aparte, así
+// se pueden añadir sin descifrar lo anterior:
+//   - La clave privada (X25519) se deriva de PANEL_PASSWORD; solo el workflow la tiene.
+//   - La clave pública no es secreta: el workflow la escribe en el log y con ella se
+//     cifra cada línea nueva: node scripts/sensaciones-chat.mjs cifrar <pública> "texto"
+// El texto de cada línea es "AAAA-MM-DD | piernas 2 · energía 5 · sueño 6".
+import {createCipheriv, createDecipheriv, createPrivateKey, createPublicKey, diffieHellman, generateKeyPairSync, hkdfSync, randomBytes} from 'node:crypto';
+import {leerSensaciones} from './sensaciones.mjs';
+
+const PKCS8 = Buffer.from('302e020100300506032b656e04220420', 'hex');
+const SPKI = Buffer.from('302a300506032b656e032100', 'hex');
+const INFO = 'pe-sensaciones-chat';
+
+const privadaDe = (password) => createPrivateKey({key: Buffer.concat([PKCS8, Buffer.from(hkdfSync('sha256', String(password), 'pe-sensaciones', 'x25519', 32))]), format: 'der', type: 'pkcs8'});
+const crudaPub = (k) => (k.type === 'public' ? k : createPublicKey(k)).export({format: 'der', type: 'spki'}).subarray(-32);
+const pubDe = (b64) => createPublicKey({key: Buffer.concat([SPKI, Buffer.from(b64, 'base64')]), format: 'der', type: 'spki'});
+const claveAes = (secreto, epk) => Buffer.from(hkdfSync('sha256', secreto, epk, INFO, 32));
+
+export const clavePublica = (password) => crudaPub(privadaDe(password)).toString('base64');
+
+export function cifrarLinea(publica, texto) {
+  const {privateKey, publicKey} = generateKeyPairSync('x25519');
+  const epk = crudaPub(publicKey), iv = randomBytes(12);
+  const c = createCipheriv('aes-256-gcm', claveAes(diffieHellman({privateKey, publicKey: pubDe(publica)}), epk), iv);
+  const ct = Buffer.concat([c.update(String(texto), 'utf8'), c.final(), c.getAuthTag()]);
+  return [epk, iv, ct].map((b) => b.toString('base64')).join('.');
+}
+
+export function descifrarLinea(password, linea) {
+  const [epk, iv, ct] = String(linea).trim().split('.').map((s) => Buffer.from(s, 'base64'));
+  const d = createDecipheriv('aes-256-gcm', claveAes(diffieHellman({privateKey: privadaDe(password), publicKey: pubDe(epk.toString('base64'))}), epk), iv);
+  d.setAuthTag(ct.subarray(-16));
+  return Buffer.concat([d.update(ct.subarray(0, -16)), d.final()]).toString('utf8');
+}
+
+// Devuelve [{id, fecha, nombre, ...sensaciones}] (la última nota de cada día manda).
+// Las líneas que no se pueden descifrar se cuentan y se saltan.
+export function leerSensacionesChat(password, texto = '') {
+  const porDia = new Map();
+  let malas = 0;
+  for (const l of String(texto).split(/\r?\n/).map((x) => x.trim()).filter((x) => x && !x.startsWith('#'))) {
+    let claro;
+    try { claro = descifrarLinea(password, l); } catch { malas++; continue; }
+    const m = claro.match(/^\s*(\d{4}-\d{2}-\d{2})\s*\|\s*(.*)$/s);
+    const s = m && leerSensaciones(m[2]);
+    if (s) porDia.set(m[1], {id: `chat-${m[1]}`, fecha: `${m[1]}T09:00:00`, nombre: 'Nota del día', ...s});
+  }
+  return {filas: [...porDia.values()].sort((a, b) => a.fecha.localeCompare(b.fecha)), malas};
+}
+
+// Token de GitHub del formulario, guardado cifrado igual (plan/token.cifrado, línea
+// "token | github_pat_…") para que el panel lo reparta a cualquier dispositivo que lo
+// abra con la contraseña. Devuelve el de la última línea válida, o null.
+export const TOKEN_RE = /^(github_pat_|ghp_)\w{20,}$/;
+export function leerTokenChat(password, texto = '') {
+  let token = null;
+  for (const l of String(texto).split(/\r?\n/).map((x) => x.trim()).filter((x) => x && !x.startsWith('#'))) {
+    try {
+      const m = descifrarLinea(password, l).match(/^token\s*\|\s*(\S+)\s*$/);
+      if (m && TOKEN_RE.test(m[1])) token = m[1];
+    } catch { /* línea de otra contraseña: se salta */ }
+  }
+  return token;
+}
+
+// Lugar del parte del tiempo de «Hoy» (plan/lugar.cifrado, línea
+// "lugar | Nombre | lat | lon"): cifrado para no dejar en el repo público dónde entrenas.
+export function leerLugarChat(password, texto = '') {
+  let lugar = null;
+  for (const l of String(texto).split(/\r?\n/).map((x) => x.trim()).filter((x) => x && !x.startsWith('#'))) {
+    try {
+      const [k, nombre, lat, lon] = descifrarLinea(password, l).split('|').map((x) => x.trim());
+      if (k === 'lugar' && nombre && Math.abs(+lat) <= 90 && Math.abs(+lon) <= 180 && lat !== '' && lon !== '') lugar = {nombre, lat: +lat, lon: +lon};
+    } catch { /* línea de otra contraseña: se salta */ }
+  }
+  return lugar;
+}
+
+if (import.meta.url === `file://${process.argv[1]}` && process.argv[2] === 'cifrar') {
+  console.log(cifrarLinea(process.argv[3], process.argv.slice(4).join(' ')));
+}

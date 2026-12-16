@@ -445,8 +445,54 @@ body.pe-con-ficha{overflow:hidden}
 .pe-hoy-t{margin:0}
 .pe-hoy-l{font-size:17px;font-weight:600;font-variant-numeric:tabular-nums}
 .pe-hoy-man{margin:0 0 10px}
+.pe-tiempo{margin:14px 0 4px;padding-top:12px;border-top:1px solid var(--line)}
+.pe-tiempo p{margin:0 0 4px}.pe-tiempo-t{font-weight:600}.pe-tiempo .pe-alerta{margin-top:6px}
+.pe-tiempo-horas{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin:8px 0}
+.pe-tiempo-h{display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 2px;border-radius:8px;background:rgba(127,127,127,.08)}
 .pe-hoy-stats{margin-bottom:8px}
 .pe-hoy .pe-alerta{margin:0 0 6px}
 .pe-plan-chip-b{background:var(--ref);margin-left:6px}
 .pe-plan-esc-base td{font-weight:600}
-@media (min-width:1200px){.pe-hoy{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:28px}.pe-hoy>.pe-eyebrow,.pe-hoy>.pe-hoy-man{grid-column:1}.pe-hoy>.pe-hoy-sesion{grid-column:1}.pe-hoy>.pe-hoy-stats{grid-column:2;grid-row:1/span 3;align-self:start}.pe-hoy>.pe-alerta{grid-column:1/-1}}
+@media (min-width:1200px){.pe-hoy{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:repeat(4,auto) 1fr;column-gap:28px}.pe-hoy-lado>.pe-tiempo:first-child{margin-top:0;padding-top:0;border-top:0}.pe-hoy>.pe-eyebrow,.pe-hoy>.pe-hoy-man{grid-column:1}.pe-hoy>.pe-hoy-sesion{grid-column:1}.pe-hoy>.pe-hoy-lado{grid-column:2;grid-row:1/span 5;align-self:start}.pe-hoy>.pe-alerta{grid-column:1/-1}}
+
+/* Formulario de sensaciones */
+.pe-sensform{margin-top:14px;border:1px solid var(--line);border-radius:var(--r-sm);padding:10px 14px;background:var(--panel-2)}
+.pe-sensform summary{cursor:pointer;font-weight:600;min-height:32px;display:flex;align-items:center}
+.pe-sensform-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;align-items:end;margin-top:10px}
+.pe-sensform-grid>p{grid-column:1/-1;margin:0}
+.pe-sensform .dash-select{width:100%;min-height:48px}
+.pe-sensform #sens-msg:empty{display:none}
+.pe-linkbtn{background:none;border:0;padding:0;color:var(--muted);text-decoration:underline;font:inherit;cursor:pointer}
+
+/* Simulacros */
+.pe-sim-lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}
+.pe-sim{border:1px solid var(--line);border-radius:var(--r-md);padding:10px 12px;background:var(--panel-2)}
+.pe-sim p{margin:4px 0 0}
+.pe-sim-top{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.pe-sim-top b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.pe-sim-nota{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+@media (max-width:420px){.pe-sim-lista{grid-template-columns:1fr}}
+/* Semáforo del día */
+.pe-semaforo{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:var(--r-md);padding:12px 14px;margin:6px 0 8px;background:var(--panel-2)}
+.pe-semaforo p{margin:3px 0 0}
+.pe-sem-luz{flex:0 0 18px;height:18px;border-radius:50%;margin-top:2px;box-shadow:0 0 0 4px color-mix(in srgb,currentColor 22%,transparent);background:currentColor}
+.pe-sem-verde{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 55%,transparent)}
+.pe-sem-ambar{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 55%,transparent)}
+.pe-sem-rojo{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 55%,transparent)}
+.pe-semaforo>div{color:var(--fg)}
+.pe-sem-por{color:var(--muted)}
+@media (min-width:1200px){.pe-hoy>.pe-semaforo{grid-column:1}}
+
+/* Durabilidad: lista de salidas */
+.pe-dur-lista{list-style:none;margin:6px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));column-gap:24px}
+.pe-dur-fila{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 2px;min-height:48px;border-bottom:1px solid var(--line);max-width:420px}
+.pe-dur-fila>div:first-child{display:flex;flex-direction:column;min-width:0}
+.pe-dur-fila b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pe-dur-pct{display:flex;gap:10px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pe-dur-pct span{padding-bottom:2px;min-width:46px;text-align:right}
+.pe-dur-mas{margin-top:8px}
+.pe-dur-mas summary{cursor:pointer;font-weight:600;min-height:40px;display:flex;align-items:center}
+.pe-stats3.pe-stats2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.pe-dur-tit{margin:14px 0 0}
+.pe-dur-fila b{font-weight:600}
+.pe-dur-pct{font-size:15px}

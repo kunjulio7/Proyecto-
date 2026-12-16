@@ -10,6 +10,7 @@
   const media = (xs) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : 0);
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   const esBici = (d) => /Ride$/.test(d || '');
+  const esAndar = (d) => /^(Walk|Hike)$/.test(d || '');
   Object.assign(P, {addDias, difDias});
 
   // ---------- Carga por actividad (TSS) ----------------------------------------------
@@ -25,6 +26,7 @@
     inputs: ['todas', 'ftp_hist', 'zonas'],
     fn: (todas, hist, zonas) => {
       const actual = Number(zonas[0]?.ftp) || null;
+      const umbralFc = Number(zonas[0]?.fc_zonas?.[3]) || null;
       const base = todas.map((a) => {
         const ftp = ftpEn(hist, a.fecha.slice(0, 10), actual);
         if (a.np && a.horas > 0 && ftp) { const iF = a.np / ftp; return {a, ftp, iF, tss: a.horas * iF * iF * 100, fuente: 'potencia'}; }
@@ -36,6 +38,12 @@
       for (const b of base) {
         let {tss, fuente} = b;
         const a = b.a;
+        // Caminatas: con pulso, hrTSS (reserva de pulso entre 60 lpm y tu umbral, el inicio
+        // de tu zona 4 de Strava); sin pulso, 15 por hora.
+        if (tss == null && esAndar(a.deporte) && a.horas > 0) {
+          if (a.fc && umbralFc > 60) { const iF = clamp((a.fc - 60) / (umbralFc - 60), 0, 1.1); tss = a.horas * iF * iF * 100; fuente = 'pulso'; }
+          else { tss = a.horas * 15; fuente = 'estimada'; }
+        }
         if (tss == null && a.esfuerzo > 0) { tss = a.esfuerzo * k; fuente = 'pulso'; }
         if (tss == null && a.horas > 0) { tss = a.horas * (esBici(a.deporte) ? 45 : a.deporte === 'WeightTraining' ? 35 : 25); fuente = 'estimada'; }
         porId.set(a.id, {tss: Math.round(Math.min(tss || 0, 900)), if: b.iF ? Math.round(b.iF * 100) / 100 : null, fuente, ftp: b.ftp});
@@ -85,6 +93,31 @@
     }
   });
 
+  // Semáforo del día: combina la carga (frescura, rampa, fatiga frente a forma) con tus
+  // últimas sensaciones (de hoy o de ayer). Rojo si hay una señal fuerte o tres flojas,
+  // ámbar con una o dos flojas, verde si no hay ninguna.
+  dash.calc('semaforo', {
+    inputs: ['hoy', 'sens'],
+    fn: (H, S) => {
+      if (!H) return null;
+      const hoy = dash.hoyLocal(), ayer = addDias(hoy, -1);
+      const recientes = (S?.acts || []).filter((a) => a.dia === hoy || a.dia === ayer);
+      const ult = (k) => { for (let i = recientes.length - 1; i >= 0; i--) if (recientes[i][k] != null) return recientes[i][k]; return null; };
+      const n = {piernas: ult('piernas'), sueno: ult('sueno'), animo: ult('animo')};
+      const fuertes = [], flojas = [];
+      const f1 = (x) => String(Math.round(x * 10) / 10).replace('.', ',');
+      if (n.piernas != null) { if (n.piernas <= 3) fuertes.push(`piernas a ${f1(n.piernas)}`); else if (n.piernas <= 5) flojas.push(`piernas a ${f1(n.piernas)}`); }
+      if (n.sueno != null) { if (n.sueno <= 3) fuertes.push(`sueño a ${f1(n.sueno)}`); else if (n.sueno <= 5) flojas.push(`sueño a ${f1(n.sueno)}`); }
+      if (n.animo != null && n.animo <= 4) flojas.push(`energía a ${f1(n.animo)}`);
+      if (H.frescura < -30) fuertes.push(`frescura muy baja (${Math.round(H.frescura)})`);
+      else if (H.frescura < -20) flojas.push(`frescura baja (${Math.round(H.frescura)})`);
+      if (H.rampa > 8) flojas.push(`carga subiendo rápido (+${Math.round(H.rampa)} por semana)`);
+      if (H.ratio && H.ratio > 1.5) flojas.push('fatiga muy por encima de tu forma');
+      const color = fuertes.length || flojas.length >= 3 ? 'rojo' : flojas.length ? 'ambar' : 'verde';
+      return {color, motivos: [...fuertes, ...flojas], notas: n, sinNotas: n.piernas == null && n.sueno == null && n.animo == null};
+    }
+  });
+
   // ---------- Potencia ----------------------------------------------------------------
   const DUR = [5, 15, 30, 60, 120, 300, 600, 1200, 1800, 3600, 5400, 7200, 10800];
   P.DUR = DUR;
@@ -120,13 +153,19 @@
     inputs: ['detalles', 'zonas'],
     fn: (detalles, zonas) => {
       const ftp = Number(zonas[0]?.ftp) || null;
-      const est = (desde) => {
+      const est = (desde, hasta = '9999') => {
         const b = {300: 0, 1200: 0, 3600: 0}; let n = 0;
-        for (const a of detalles) if (a.curva && a.fecha.slice(0, 10) >= desde) { n++; for (const d in b) b[d] = Math.max(b[d], a.curva[d] || 0); }
+        for (const a of detalles) if (a.curva && a.fecha.slice(0, 10) >= desde && a.fecha.slice(0, 10) <= hasta) { n++; for (const d in b) b[d] = Math.max(b[d], a.curva[d] || 0); }
         if (!b[1200]) return null;
         const cp = b[300] ? (b[1200] * 1200 - b[300] * 300) / 900 : 0;
         return {eftp: Math.round(Math.max(0.95 * b[1200], Math.min(cp, b[1200]), b[3600])), p20: b[1200], p5: b[300], p60: b[3600], n};
       };
+      const y = P.year();
+      if (y < new Date().getFullYear()) {
+        // Temporada pasada: con lo mejor de ese año.
+        const r = est(`${y}-01-01`, `${y}-12-31`);
+        return r ? {...r, anio: y, pasado: true, ftp: null, dif_pct: null} : null;
+      }
       const d = (n) => { const x = new Date(); x.setDate(x.getDate() - n); return dash.hoyLocal(x); };
       const r = est(d(42)) || est(d(90));
       if (!r) return null;
@@ -167,6 +206,73 @@
     }
   });
 
+  // Ventana de las tarjetas de salidas largas: los últimos 12 meses en la temporada en
+  // curso (para ver la evolución hacia la carrera) y el año natural en las pasadas.
+  const ventana = () => {
+    const y = P.year(), hoy = dash.hoyLocal();
+    return y >= Number(hoy.slice(0, 4)) ? [addDias(hoy, -365), hoy] : [`${y}-01-01`, `${y}-12-31`];
+  };
+  P.ventanaLargas = ventana;
+  // Durabilidad: potencia de 20 min (o 5 min) que aún sacas tras 2.000 y 3.000 kJ, en %
+  // de tu mejor potencia fresca de los 90 días anteriores a esa salida. Último año.
+  dash.calc('durabilidad', {
+    inputs: ['detalles', 'todas'],
+    fn: (detalles, todas) => {
+      const porId = new Map(todas.map((a) => [a.id, a]));
+      const [desde, hasta] = ventana();
+      const curvas = detalles.filter((d) => d.curva).map((d) => ({f: d.fecha.slice(0, 10), c: d.curva}));
+      const ref = (f, dur) => { const f0 = addDias(f, -90); let b = 0; for (const x of curvas) if (x.f >= f0 && x.f <= f) b = Math.max(b, x.c[dur] || 0); return b || null; };
+      const pct = (k, f) => {
+        if (!k) return null;
+        const dur = k[1200] ? 1200 : k[300] ? 300 : null, r = dur && ref(f, dur);
+        return r ? {w: k[dur], dur, pct: Math.round(k[dur] / r * 1000) / 10} : null;
+      };
+      const filas = detalles.filter((d) => d.dur?.k2000 && d.fecha.slice(0, 10) >= desde && d.fecha.slice(0, 10) <= hasta && porId.has(d.id)).map((d) => {
+        const a = porId.get(d.id), f = d.fecha.slice(0, 10);
+        return {id: d.id, fecha: d.fecha, nombre: a.nombre, horas: a.horas, kj: d.dur.kj, k2: pct(d.dur.k2000, f), k3: pct(d.dur.k3000, f)};
+      }).filter((r) => r.k2).sort((a, b) => a.fecha.localeCompare(b.fecha));
+      if (!filas.length) return null;
+      const hace8 = addDias(hasta, -56);
+      const res = (k) => {
+        const xs = filas.filter((r) => r[k]), rec = xs.filter((r) => r.fecha.slice(0, 10) >= hace8);
+        return xs.length ? {ultimo: xs[xs.length - 1], mejor8: rec.length ? Math.max(...rec.map((r) => r[k].pct)) : null} : null;
+      };
+      return {filas, k2: res('k2'), k3: res('k3')};
+    }
+  });
+
+  // Simulacros: cada salida de 4 h o más, puntuada frente al plan de la Gigante.
+  //   Ritmo: potencia media en las subidas de la primera mitad, con techo de 215–225 W,
+  //          y cuánto cae en la segunda mitad.
+  //   Comida: gramos de hidratos por hora anotados en Strava («hc 85 g/h» o «hc 300 g»),
+  //          objetivo 80–90 g/h.
+  const GIGANTE = {techo: [215, 225], hc: [80, 90]};
+  P.GIGANTE = GIGANTE;
+  dash.calc('simulacros', {
+    inputs: ['detalles', 'todas', 'sensaciones'],
+    fn: (detalles, todas, S) => {
+      const porId = new Map(todas.map((a) => [a.id, a]));
+      const notas = new Map((Array.isArray(S) ? S : []).map((s) => [s.id, s]));
+      const [desde, hasta] = ventana();
+      const filas = detalles.filter((d) => d.sim && d.fecha.slice(0, 10) >= desde && d.fecha.slice(0, 10) <= hasta && porId.has(d.id)).map((d) => {
+        const a = porId.get(d.id), n = notas.get(d.id) || {};
+        const s1 = d.sim.s1, s2 = d.sim.s2;
+        const caida = s1 && s2 ? Math.round((1 - s2 / s1) * 100) : null;
+        let ritmo = null;
+        if (s1 != null) {
+          ritmo = s1 <= GIGANTE.techo[1] ? 5 : s1 <= GIGANTE.techo[1] + 10 ? 3 : 1;
+          if (caida != null && caida > 15) ritmo = Math.max(0, ritmo - 2);
+          else if (caida != null && caida > 8) ritmo = Math.max(0, ritmo - 1);
+        }
+        const hc = n.hc_gh ?? (n.hc_g && a.horas ? Math.round(n.hc_g / a.horas) : null);
+        const comida = hc == null ? null : hc >= GIGANTE.hc[0] ? 5 : hc >= 65 ? 3 : 1;
+        const nota = ritmo == null && comida == null ? null : Math.round(((ritmo ?? comida) + (comida ?? ritmo)) * 10) / 10;
+        return {id: d.id, fecha: d.fecha, nombre: a.nombre, horas: a.horas, desnivel: a.desnivel_m, s1, s2, caida, hc, ritmo, comida, nota};
+      }).sort((a, b) => b.fecha.localeCompare(a.fecha));
+      return filas.length ? {filas, ultimo: filas[0]} : null;
+    }
+  });
+
   // ---------- Sensaciones (rpe, piernas, sueño, ánimo de la descripción de Strava) -------
   // Día a día de las últimas 8 semanas con la carga, medias de 7 y 28 días y avisos.
   const SENS = ['rpe', 'piernas', 'sueno', 'animo'];
@@ -183,7 +289,7 @@
       const acts = [];
       for (const s of lista) {
         const f = s.fecha.slice(0, 10), a = porId.get(s.id), t = T.porId.get(s.id);
-        acts.push({...s, dia: f, nombre: a?.nombre || '', horas: a?.horas ?? null, tss: t?.tss ?? null, if: t?.if ?? null});
+        acts.push({...s, dia: f, nombre: a?.nombre || s.nombre || '', horas: a?.horas ?? null, tss: t?.tss ?? null, if: t?.if ?? null});
         const d = porDia.get(f);
         if (!d) continue;
         for (const k of SENS) if (s[k] != null) { (d['_' + k] ||= []).push(s[k]); }
