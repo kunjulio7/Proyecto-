@@ -13,3 +13,10 @@
 2026-12-18 | activacion | 1
 2026-12-19 | test | 2,5
 2026-12-20 | fondo largo | 5
+2026-12-21 | descanso
+2026-12-22 | sweet spot | 2
+2026-12-23 | z2 | 2
+2026-12-24 | fuerza | 1,5
+2026-12-25 | recuperacion | 1
+2026-12-26 | fondo largo | 5,5
+2026-12-27 | fondo medio | 3,5
