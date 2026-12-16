@@ -30,8 +30,8 @@
   P.TIPOS_PLAN = TIPOS;
 
   // Progresión de las sesiones de calidad: cada semana de carga sube un escalón (unos 5–10
-  // min más en zona), la descarga corta el ciclo y el siguiente arranca un escalón por encima
-  // del anterior. [series, minutos, recuperación en min]; la recuperación 'm' es la mitad.
+  // min más en zona); en la descarga no sube y el ciclo siguiente arranca en el último
+  // escalón alcanzado, sin reiniciarse. [series, minutos, recuperación en min]; la recuperación 'm' es la mitad.
   const ESCALERA = {
     ss: [[3, 12, 5], [3, 15, 5], [3, 17, 5], [3, 20, 5], [2, 30, 8], [3, 25, 6], [2, 40, 10], [3, 30, 8]],
     umbral: [[4, 8, 'm'], [3, 12, 'm'], [4, 10, 'm'], [3, 15, 'm'], [2, 20, 'm'], [3, 17, 'm'], [2, 25, 'm'], [3, 20, 'm']],
@@ -43,7 +43,7 @@
   // la descarga llegue de verdad y no se aleje cada semana.
   const ANCLA = '2026-12-07';
   const semanasDesdeAncla = (lunes) => Math.max(0, Math.round(difDias(ANCLA, lunes) / 7));
-  const nivelDe = (lunes) => { const w = semanasDesdeAncla(lunes); return 1 + Math.floor(w / 4) + Math.min(w % 4, 2); };
+  const nivelDe = (lunes) => { const w = semanasDesdeAncla(lunes); return 1 + 2 * Math.floor(w / 4) + Math.min(w % 4, 2); };
   P.nivelPlan = nivelDe;
   const ZONA_TXT = {ss: (z) => `al ${z[0]}–${z[1]} % del FTP`, umbral: (z) => `al ${z[0]}–${z[1]} % del FTP`, tempo: () => 'en Z3', vo2: (z) => `al ${z[0]}–${z[1]} % del FTP`, fuerza: () => 'en subida a 50–60 rpm en Z3'};
   // Bloque principal según el nivel y lo que cabe en la duración (15' de calentamiento y 10' de vuelta).

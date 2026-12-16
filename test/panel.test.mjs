@@ -322,7 +322,7 @@ test('plan: las sesiones de calidad progresan y la descarga llega cada 4 semanas
   const P = d.__ctx.window.pe, p = d.data('plan').data;
   // Ciclos fijos desde el 7-12-2026: la descarga es la semana del 28-12, no se aleja.
   assert.equal(p.semanas.find((s) => s.tipo === 'descarga').lunes, '2026-12-28');
-  assert.deepEqual(['2026-12-07', '2026-12-14', '2026-12-21', '2027-01-04', '2027-01-18'].map(P.nivelPlan), [1, 2, 3, 2, 4]);
+  assert.deepEqual(['2026-12-07', '2026-12-14', '2026-12-21', '2026-12-28', '2027-01-04', '2027-01-18'].map(P.nivelPlan), [1, 2, 3, 3, 3, 5]);
   // Sweet spot: 3×15 → 3×17 → 3×20, y si no cabe en el tiempo baja un escalón.
   assert.match(P.estructuraSesion('ss', 2, 1), /^3 × 15 min/);
   assert.match(P.estructuraSesion('ss', 2, 2), /^3 × 17 min/);
