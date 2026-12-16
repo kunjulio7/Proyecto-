@@ -136,8 +136,8 @@ test('plan: bloques hasta la carrera A, semanas 3+1 y forma al objetivo', () => 
   assert.ok(p.llegada.tsb >= 0 && p.llegada.tsb <= 25, `llega fresco (${p.llegada.tsb})`);
   assert.equal(p.limitado, false);
   assert.ok(Math.max(...p.semanas.map((s) => s.ctl)) >= p.objetivo - 3 || p.limitado, 'alcanza la forma objetivo o avisa');
-  // Nunca pide más horas de las disponibles salvo el simulacro de la fase específica.
-  for (const s of p.semanas) if (!s.claves.includes('simulacro') && s.tipo !== 'carrera' && s.tipo !== 'puesta') assert.ok(s.h <= p.horasDispo + 0.01, `${s.lunes}: ${s.h} h`);
+  // Nunca pide más horas del tope (reparto + 50 %) salvo el simulacro de la fase específica.
+  for (const s of p.semanas) if (!s.claves.includes('simulacro') && s.tipo !== 'carrera' && s.tipo !== 'puesta') assert.ok(s.h <= p.horasTope + 0.01, `${s.lunes}: ${s.h} h`);
 });
 
 test('plan: la semana en curso marca lo hecho y reajusta el resto', () => {
@@ -331,4 +331,17 @@ test('plan: las sesiones de calidad progresan y la descarga llega cada 4 semanas
   assert.match(P.estructuraSesion('umbral', 1.5, 2), /4 × 10 min.*5 min suaves/);
   assert.equal(P.estructuraSesion('z2', 2, 3), null);
   assert.equal(p.semana.nivel, 2);
+});
+
+test('plan: parte de la carga real reciente y las horas no la recortan', () => {
+  const acts = historial().filter((a) => a.fecha < '2026-11-23');
+  // 23-11 a 13-12: 6 salidas por semana de ~120 TSS (≈ 720 TSS/semana).
+  for (let i = 0; i < 21; i++) { const f = new Date(Date.UTC(2026, 10, 23) + i * 864e5).toISOString().slice(0, 10); if (i % 7 !== 0) acts.push(act(`r${i}`, `${f}T09:00:00`, {np: 232, horas: 2})); }
+  const p = panel('2026-12-16T12:00:00', {...base, actividades: acts, calendario: cal2027}).data('plan').data;
+  assert.ok(Math.abs(p.cargaReciente - 717) < 15, `carga reciente ${p.cargaReciente}`);
+  const s1 = p.semanas[1];
+  assert.equal(s1.lunes, '2026-12-21');
+  assert.ok(s1.tss >= 0.95 * p.cargaReciente, `la semana del 21 no baja: ${s1.tss}`);
+  assert.ok(s1.h > p.horasDispo, `pide más horas que el reparto de referencia: ${s1.h} h`);
+  assert.ok(p.semanas[2].tipo === 'descarga' && p.semanas[2].tss < 0.75 * s1.tss);
 });

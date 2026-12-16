@@ -68,9 +68,9 @@
     if (!c || c.sinA) return;
     const p = plan(), la = c.llegadaActual;
     const lp = p ? p.llegada : c.llegadaPlan, semTss = p ? p.semanas[0].tss : c.semanaTss;
-    const horas = p ? `${P.f1(p.horasDispo).replace(',0', '')} h` : '';
-    const subLlegada = p && p.limitado ? `Con ${horas} por semana el plan se queda por debajo del objetivo (${P.fInt(c.objetivo)})`
-      : p ? `Forma · frescura el día de la carrera siguiendo el plan (${horas} por semana)`
+    const horas = p ? `${P.f1(p.horasTope).replace(',0', '')} h` : '';
+    const subLlegada = p && p.limitado ? `Ni con hasta ${horas} por semana llega al objetivo (${P.fInt(c.objetivo)})`
+      : p ? 'Forma · frescura el día de la carrera siguiendo el plan'
         : `Forma · frescura el día de la carrera, bajando la carga un ${c.taperPct} % los 10 últimos días`;
     el.append(
       stat('Forma hoy → objetivo', `${P.fInt(c.hoy.ctl)} → ${P.fInt(c.objetivo)}`, '', c.rampa > 0.5 ? `+${P.f1(c.rampa)} de forma por semana hasta la puesta a punto` : 'Mantén la forma y llega fresco', c.rampa > 6 ? 'pe-warn' : ''),

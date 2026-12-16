@@ -6,6 +6,7 @@
   const P = window.pe;
   const {addDias, difDias, lunesDe} = P;
   const SEMANA_DEFECTO = [0, 1.5, 1.5, 1.5, 0, 5, 3.5];
+  const HOLGURA = 1.5;   // el plan puede pedir hasta un 50 % más de horas cada día de entreno
   const DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
   const r4 = (h) => Math.round(h * 4) / 4;
   const tssDe = (h, iF) => Math.round(h * iF * iF * 100);
@@ -181,13 +182,20 @@
         else { k++; f = [1, 1.05, 1.1][(k - 1) % 4] || 1; }
         semanasBase.push({lunes, fase, tipo, f, carreras, tssCarreras, nivel: nivelDe(lunes)});
       }
+      // Carga real de las 3 semanas completas anteriores (lunes a domingo).
+      const cargaReciente = [1, 2, 3].map((i) => { const l = addDias(lunes0, -7 * i), fin = addDias(l, 6); return C.filter((r) => r.fecha >= l && r.fecha <= fin).reduce((a, r) => a + r.carga, 0); })
+        .reduce((a, x) => a + x, 0) / 3;
+      // Las horas de tu reparto son la referencia de qué días entrenas, no un tope: el plan
+      // puede pedir hasta un 50 % más esos días si la carga lo necesita.
+      const dispoPlan = dispo.map((h) => h * HOLGURA);
       // Genera el plan completo con unas horas por semana dadas (para el plan y para
       // comparar escenarios de horas).
       const generar = (dispoDe) => {
         const semanas = semanasBase.map((x) => ({...x}));
-        // Carga base de las semanas de carga: sube en línea recta desde tu forma actual
+        // Carga base de las semanas de carga: sube en línea recta desde la carga que llevas de
+        // verdad (media de las 3 últimas semanas, nunca menos de la que mantiene tu forma)
         // hasta la que lleva la forma al objetivo justo antes de la puesta a punto.
-        const b0 = Math.max(150, 7 * c.hoy.ctl);
+        const b0 = Math.max(150, 7 * c.hoy.ctl, cargaReciente);
         const iniTaper = semanas.findIndex((s) => s.tipo === 'puesta');
         const nCarga = iniTaper < 0 ? semanas.length : iniTaper;
         const capa = semanas.map((s) => capacidad({lunes: s.lunes, fase: s.fase, tipo: s.tipo, dispo: dispoDe(s), carreras: s.carreras, durCarrera, ajustes}));
@@ -229,7 +237,7 @@
         const r = conTaper((flo + fhi) / 2);
         return {...r, limitado, horas: r.out.reduce((a, x) => a + x.h, 0)};
       };
-      const {out, llegada, limitado, horas: horasBase} = generar(() => dispo);
+      const {out, llegada, limitado} = generar(() => dispoPlan);
       // Escenarios de horas: con qué forma y frescura llegarías a la carrera con más tiempo
       // en los bloques clave o con un fin de semana largo al mes.
       const totalBase = dispo.reduce((a, x) => a + x, 0) || 1;
@@ -248,7 +256,7 @@
         {id: 'finde', nombre: `${fh(totalBase)} h + un finde largo al mes (+3,5 h)`,
           fn: (x) => (x.tipo === 'carga' && x.fase !== 'Puesta a punto' && iSem.get(x.lunes) % 4 === 2 ? dispo.map((h, d) => h + (d === 5 ? 2 : d === 6 ? 1.5 : 0)) : dispo)}
       ].map((e) => {
-        const r = e.fn ? generar(e.fn) : {out, llegada, limitado, horas: horasBase};
+        const r = generar(e.fn || (() => dispo));
         const ll = r.llegada || {ctl: Math.round(c.hoy.ctl), tsb: Math.round(c.hoy.tsb)};
         return {id: e.id, nombre: e.nombre, ctl: ll.ctl, tsb: ll.tsb, pico: Math.max(...r.out.filter((x) => x.tipo !== 'puesta').map((x) => x.ctl)), extra: e.fn ? Math.round(semanasBase.reduce((a, x) => a + e.fn(x).reduce((b, h) => b + h, 0) - totalBase, 0)) : 0};
       }).map((e) => ({...e, alcanza: e.pico >= c.objetivo - 1}));
@@ -271,7 +279,7 @@
         const objetivoResto = Math.max(previstoResto * 0.6, Math.min(previstoResto * 1.15, s0.tss - hecho));
         const fijos = {};
         for (const d of s0.sesiones) if (d.i < desde) fijos[d.i] = {tipo: d.tipo, h: d.h, tss: real.get(d.fecha)?.tss || 0};
-        const A2 = construir({lunes: lunes0, fase: s0.fase, tipo: s0.tipo, target: objetivoResto + hecho, dispo, carreras: s0.carreras, durCarrera, dias: [desde, 6], fijos, ajustes});
+        const A2 = construir({lunes: lunes0, fase: s0.fase, tipo: s0.tipo, target: objetivoResto + hecho, dispo: dispoPlan, carreras: s0.carreras, durCarrera, dias: [desde, 6], fijos, ajustes});
         if (Math.abs(objetivoResto - previstoResto) > Math.max(25, previstoResto * 0.1)) ajuste = {previsto: Math.round(previstoResto), nuevo: Math.round(objetivoResto), sesiones: A2};
       }
       const dias = s0.sesiones.map((d) => {
@@ -303,7 +311,7 @@
         b.tss = carga.length ? carga.reduce((a, s) => a + s.tss, 0) / carga.length : b.semanas.reduce((a, s) => a + s.tss, 0) / b.semanas.length;
         b.foco = FOCO[b.fase];
       }
-      return {A, hoy, dispo, horasDispo: dispo.reduce((a, x) => a + x, 0), objetivo: c.objetivo, limitado,
+      return {A, hoy, dispo, horasDispo: dispo.reduce((a, x) => a + x, 0), horasTope: dispoPlan.reduce((a, x) => a + x, 0), cargaReciente: Math.round(cargaReciente), objetivo: c.objetivo, limitado,
         semana: {...s0, hecho: Math.round(hecho), dias, ajuste: ajuste && {previsto: ajuste.previsto, nuevo: ajuste.nuevo}},
         semanas: out.map((s) => ({...s, largo: Math.max(0, ...s.sesiones.map((d) => (d.tipo === 'carrera' ? 0 : d.h))), claves: s.sesiones.filter((d) => !['descanso', 'z2', 'recup'].includes(d.tipo)).map((d) => d.tipo)})),
         historia, bloques, escenarios, llegada: llegada ? {ctl: llegada.ctl, tsb: llegada.tsb} : {ctl: Math.round(c.hoy.ctl), tsb: Math.round(c.hoy.tsb)}};
@@ -347,7 +355,7 @@
     const p = plan();
     el.replaceChildren();
     if (!p) return;
-    el.append(`Generado con tu forma, tu FTP y ${P.f1(p.horasDispo).replace(',0', '')} h por semana hasta la ${p.A.nombre}. Se recalcula con cada actualización de Strava según lo que haces. `);
+    el.append(`Generado con tu forma, tu carga de las últimas semanas (${P.fInt(p.cargaReciente)} TSS de media) y tu FTP hasta la ${p.A.nombre}. Manda la carga: las horas de cada semana son las que hacen falta para cumplirla. Se recalcula con cada actualización de Strava según lo que haces. `);
     const rv = dash.data('revision').data?.[0]?.fecha;
     const dias = rv ? P.difDias(rv, dash.hoyLocal()) : null;
     el.append(P.nodo('span', dias == null || dias > 8 ? 'pe-warn' : '', rv ? `Última revisión semanal: ${FECHA_LARGA(rv)}${dias === 0 ? ' (hoy)' : dias === 1 ? ' (ayer)' : ` (hace ${dias} días)`}.` : 'Primera revisión semanal: el lunes a las 7:52.'));
@@ -422,7 +430,7 @@
       stat('Semana más cargada', P.fInt(pico), 'TSS', `${fH(p.semanas.find((s) => s.tss === pico).h)} de entreno`),
       stat('Llegada prevista', `${P.fInt(p.llegada.ctl)} · ${p.llegada.tsb > 0 ? '+' : ''}${P.fInt(p.llegada.tsb)}`, '', 'Forma · frescura el día de la carrera', p.llegada.tsb >= 3 && p.llegada.tsb <= 20 ? 'pe-ok' : 'pe-warn'));
     el.append(tiles);
-    if (p.limitado) el.append(P.nodo('p', 'pe-alerta pe-alerta-warn', `Con ${P.f1(p.horasDispo).replace(',0', '')} h por semana no llegas a la forma objetivo (${p.objetivo}). Si puedes, añade horas en el secreto PANEL_SEMANA, sobre todo el fin de semana.`));
+    if (p.limitado) el.append(P.nodo('p', 'pe-alerta pe-alerta-warn', `Ni con hasta ${P.f1(p.horasTope).replace(',0', '')} h por semana llegas a la forma objetivo (${p.objetivo}). Hará falta más tiempo, sobre todo el fin de semana.`));
     const fig = P.nodo('div', 'pe-fig pe-plan-fig'); el.append(fig);
     grafico(fig, p);
     const ley = P.nodo('p', 'pe-sub pe-plan-ley');
