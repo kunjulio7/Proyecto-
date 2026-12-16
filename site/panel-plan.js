@@ -29,6 +29,38 @@
   };
   P.TIPOS_PLAN = TIPOS;
 
+  // Progresión de las sesiones de calidad: cada semana de carga sube un escalón (unos 5–10
+  // min más en zona), la descarga corta el ciclo y el siguiente arranca un escalón por encima
+  // del anterior. [series, minutos, recuperación en min]; la recuperación 'm' es la mitad.
+  const ESCALERA = {
+    ss: [[3, 12, 5], [3, 15, 5], [3, 17, 5], [3, 20, 5], [2, 30, 8], [3, 25, 6], [2, 40, 10], [3, 30, 8]],
+    umbral: [[4, 8, 'm'], [3, 12, 'm'], [4, 10, 'm'], [3, 15, 'm'], [2, 20, 'm'], [3, 17, 'm'], [2, 25, 'm'], [3, 20, 'm']],
+    tempo: [[2, 20, 5], [2, 25, 5], [3, 20, 5], [2, 30, 5], [3, 25, 5], [2, 40, 8], [3, 30, 8]],
+    vo2: [[5, 3, 3], [6, 3, 3], [5, 4, 4], [6, 4, 4], [5, 5, 5], [6, 5, 5]],
+    fuerza: [[5, 5, 5], [6, 5, 5], [5, 6, 5], [6, 6, 5], [5, 8, 5], [4, 10, 5]]
+  };
+  // Ciclos de 4 semanas (3 de carga + 1 de descarga) contados desde una fecha fija, para que
+  // la descarga llegue de verdad y no se aleje cada semana.
+  const ANCLA = '2026-12-07';
+  const semanasDesdeAncla = (lunes) => Math.max(0, Math.round(difDias(ANCLA, lunes) / 7));
+  const nivelDe = (lunes) => { const w = semanasDesdeAncla(lunes); return 1 + Math.floor(w / 4) + Math.min(w % 4, 2); };
+  P.nivelPlan = nivelDe;
+  const ZONA_TXT = {ss: (z) => `al ${z[0]}–${z[1]} % del FTP`, umbral: (z) => `al ${z[0]}–${z[1]} % del FTP`, tempo: () => 'en Z3', vo2: (z) => `al ${z[0]}–${z[1]} % del FTP`, fuerza: () => 'en subida a 50–60 rpm en Z3'};
+  // Bloque principal según el nivel y lo que cabe en la duración (15' de calentamiento y 10' de vuelta).
+  P.estructuraSesion = (tipo, h, nivel) => {
+    const E = ESCALERA[tipo];
+    if (!E) return null;
+    const total = (h || 0) * 60 - 25;
+    let i = Math.max(0, Math.min(E.length - 1, Math.round(nivel || 0)));
+    const dur = ([n, m, r]) => n * m + (n - 1) * (r === 'm' ? m / 2 : r);
+    while (i > 0 && dur(E[i]) > total) i--;
+    const [n, m, r] = E[i], rec = r === 'm' ? m / 2 : r;
+    const z = TIPOS[tipo].z;
+    const base = tipo === 'fuerza' ? 'Base en Z2 con ' : '';
+    return `${base}${n} × ${m} min ${ZONA_TXT[tipo](z)}, ${String(rec).replace('.', ',')} min suaves entre series (${n * m} min en zona).`;
+  };
+  const queHacer = (tipo, h, nivel) => P.estructuraSesion(tipo, h, nivel) || TIPOS[tipo].d;
+
   // Fase según los días que faltan para la carrera A (contados desde el jueves de la semana).
   const faseDe = (dias) => (dias >= 113 ? 'Base' : dias >= 57 ? 'Construcción' : dias >= 22 ? 'Específico' : dias >= 11 ? 'Pico' : 'Puesta a punto');
   const CALIDAD = {
@@ -132,7 +164,7 @@
         return e ? Math.min(14, e.horas) : r.prioridad === 'A' ? 10 : 4;
       };
       // Semanas: fase, tipo (carga, descarga, carrera o puesta a punto) y factor de carga.
-      let k = 0;
+      let k = semanasDesdeAncla(lunes0);
       const semanasBase = [];
       for (let i = 0; i < nSem; i++) {
         const lunes = addDias(lunes0, 7 * i), domingo = addDias(lunes, 6);
@@ -147,7 +179,7 @@
         else if (hayB) { tipo = 'carrera'; f = 0.55; k = 0; }
         else if (k % 4 === 3) { tipo = 'descarga'; f = 0.6; k++; }
         else { k++; f = [1, 1.05, 1.1][(k - 1) % 4] || 1; }
-        semanasBase.push({lunes, fase, tipo, f, carreras, tssCarreras});
+        semanasBase.push({lunes, fase, tipo, f, carreras, tssCarreras, nivel: nivelDe(lunes)});
       }
       // Genera el plan completo con unas horas por semana dadas (para el plan y para
       // comparar escenarios de horas).
@@ -306,7 +338,7 @@
       bloques.push(P.nodo('p', 'pe-s', 'Lo que hiciste:'), ul);
     }
     P.ficha({titulo: d.carrera ? d.carrera.nombre : t.n, sub: `${d.dia} ${P.fFecha(P.parse(d.fecha))} · Fase ${s.fase.toLowerCase()} · ${tipoSemana(s).toLowerCase()}`,
-      datos: [['Qué hacer', t.d], ['Duración', d.h ? fH(d.h) : null], ['Vatios', vatios(d.tipo)], ['Carga prevista', d.tss ? `${d.tss} TSS` : null],
+      datos: [['Qué hacer', queHacer(d.tipo, d.h, s.nivel)], ['Duración', d.h ? fH(d.h) : null], ['Vatios', vatios(d.tipo)], ['Carga prevista', d.tss ? `${d.tss} TSS` : null],
         ['Reajustado', d.nuevo ? `${TIPOS[d.nuevo.tipo].n} · ${fH(d.nuevo.h)} · ${d.nuevo.tss} TSS` : null],
         ['Ajuste', d.ajustado ? 'Cambiado en tu revisión semanal' : null], ['Hecho', d.real ? `${fH(d.real.h)} · ${d.real.tss} TSS` : null], ['Estado', d.estado ? ESTADO[d.estado][0] : null]], bloques});
   };
@@ -579,7 +611,7 @@
       caja.append(tit);
       const linea = [h ? fH(h) : null, tss ? `${tss} TSS` : null, tipo !== 'carrera' ? vatios(tipo) : null].filter(Boolean).join(' · ');
       if (linea) caja.append(P.nodo('p', 'pe-hoy-l', linea));
-      caja.append(P.nodo('p', 'pe-s', t.d));
+      caja.append(P.nodo('p', 'pe-s', queHacer(tipo, h, s?.nivel)));
       if (d.ajustado) caja.append(P.nodo('p', 'pe-s pe-plan-aj', 'Ajustado en tu revisión semanal'));
       else if (d.nuevo) caja.append(P.nodo('p', 'pe-s pe-plan-aj', 'Reajustado según lo que llevas de semana'));
       if (d.real) {
