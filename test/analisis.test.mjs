@@ -56,3 +56,14 @@ test('ritmo en las subidas: primera y segunda mitad', async () => {
   assert.ok(Math.abs(r.s1 - 240) <= 6, String(r.s1)); assert.ok(Math.abs(r.s2 - 200) <= 6, String(r.s2));
   assert.equal(ritmoSubidas([0, 1], [100, 100], [0, 0], [0, 5]), null);
 });
+
+test('potencia normalizada del stream: constante = media; series suben la NP', async () => {
+  const {potenciaNormalizada} = await import('../scripts/analisis.mjs');
+  const t = Array.from({length: 3600}, (_, i) => i);
+  assert.deepEqual(potenciaNormalizada(t, t.map(() => 200)), {np: 200, w: 200});
+  // 3 × 15' a 275 W y el resto a 30 W (como una salida de MTB con subidas y bajadas).
+  const w = t.map((i) => (Math.floor(i / 600) % 2 === 0 ? 275 : 30));
+  const r = potenciaNormalizada(t, w);
+  assert.ok(r.np > r.w * 1.2 && r.np < 250, JSON.stringify(r));
+  assert.equal(potenciaNormalizada([0, 1], [100, 100]), null);
+});
