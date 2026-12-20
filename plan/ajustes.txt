@@ -18,5 +18,5 @@
 2026-12-23 | z2 | 2
 2026-12-24 | fuerza | 1,5
 2026-12-25 | recuperacion | 1
-2026-12-26 | fondo largo | 5,5
-2026-12-27 | fondo medio | 3,5
+2026-12-26 | fondo largo | 5
+2026-12-27 | fondo medio | 4
