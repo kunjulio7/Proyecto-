@@ -321,7 +321,11 @@ const lugar = leerLugarChat(clave, existsSync(rutaLugar) ? readFileSync(rutaLuga
 console.log(`Lugar del parte del tiempo: ${lugar ? 'sí' : 'no'}.`);
 
 const calendario = leerCalendario(process.env.PANEL_CARRERAS || '');
-const ftpHist = conFtpStrava(leerFtp(process.env.PANEL_FTP || '', ftp), cache.ftpStrava);
+// plan/ftp.txt: cambios de FTP con su fecha (p. ej. el día siguiente a un test), que
+// se suman a PANEL_FTP. El FTP ya es público (widget.json), así que puede ir en claro.
+const rutaFtp = new URL('../plan/ftp.txt', import.meta.url);
+const textoFtp = existsSync(rutaFtp) ? readFileSync(rutaFtp, 'utf8') : '';
+const ftpHist = conFtpStrava(leerFtp(`${process.env.PANEL_FTP || ''}\n${textoFtp}`, ftp), cache.ftpStrava);
 const horasSemana = leerSemana(process.env.PANEL_SEMANA || '');
 const rutaAjustes = new URL('../plan/ajustes.txt', import.meta.url);
 const textoAjustes = existsSync(rutaAjustes) ? readFileSync(rutaAjustes, 'utf8') : '';

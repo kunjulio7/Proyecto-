@@ -1,0 +1,4 @@
+# Cambios de FTP con la fecha desde la que cuentan (AAAA-MM-DD=vatios), uno por línea.
+# Se suman al secreto PANEL_FTP. Cada actividad usa el FTP vigente ese día.
+# El test 2×8' del 18-12-2026 se calcula con el FTP anterior; el nuevo cuenta desde el día siguiente.
+2026-12-19=325
