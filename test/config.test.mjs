@@ -52,3 +52,9 @@ test('FTP con fecha en plan/ftp.txt: cuenta desde el día siguiente al test', ()
   assert.deepEqual(h.at(-1), {desde: '2026-12-19', ftp: 325});
   assert.equal(h.length, 3);
 });
+
+test('FTP: los cambios vistos en Strava no se pierden al volver a cambiar', () => {
+  const base = leerFtp('2025-01-01=300\n2026-04-01=321');
+  const h = [{ftp: 300, desde: '2026-12-02'}, {ftp: 325, desde: '2026-12-18'}].reduce((l, v) => conFtpStrava(l, v), base);
+  assert.deepEqual(h.map((x) => [x.desde, x.ftp]), [['2025-01-01', 300], ['2026-04-01', 321], ['2026-12-02', 300], ['2026-12-18', 325]]);
+});

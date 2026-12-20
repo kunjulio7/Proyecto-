@@ -1,4 +1,6 @@
 # Cambios de FTP con la fecha desde la que cuentan (AAAA-MM-DD=vatios), uno por línea.
 # Se suman al secreto PANEL_FTP. Cada actividad usa el FTP vigente ese día.
+# 300 W desde el 2-12-2026 (Julio bajó el FTP en Strava de 321 a 300).
 # El test 2×8' del 18-12-2026 se calcula con el FTP anterior; el nuevo cuenta desde el día siguiente.
+2026-12-02=300
 2026-12-19=325
