@@ -74,8 +74,8 @@ if (existsSync(CACHE_FILE)) {
       for (const s of pub.segmentos || []) { const {actividad, actividad_nombre, fecha, ...resto} = s; (cache.segmentos[actividad] ||= []).push(resto); cache.revisadas[actividad] = true; }
       for (const a of acts) if (a.prs > 0 && !cache.revisadas[a.id]) cache.revisadas[a.id] = true;
       for (const s of pub.sensaciones || []) { const {id, fecha, ...valores} = s; cache.notas[id] = {s: valores, leida: Date.parse(pub.generado || 0) || 0}; }
-      const auto = (pub.ftp_hist || []).filter((f) => f.auto).pop();
-      if (auto) cache.ftpStrava = {ftp: auto.ftp, desde: auto.desde};
+      const autos = (pub.ftp_hist || []).filter((f) => f.auto).map((f) => ({ftp: f.ftp, desde: f.desde}));
+      if (autos.length) { cache.ftpStrava = autos.pop(); cache.ftpVistos = autos; }
       for (const c of pub.carreras || []) {
         if (c.desc != null) cache.carreras[c.id] = {desc: c.desc, leida: Date.parse(pub.generado || 0) || 0};
         if (c.clima !== undefined) cache.clima[c.id] = c.clima;
@@ -110,6 +110,8 @@ const zonasKey = zonasW.join(',');
 const hoyLocal = new Date().toLocaleString('sv-SE', {timeZone: 'Europe/Madrid'}).slice(0, 10);
 if (ftp && cache.ftpStrava?.ftp !== ftp) {
   if (cache.ftpStrava) console.log('El FTP de Strava ha cambiado: se añade al historial de FTP.');
+  // El anterior no se pierde: cada FTP visto en Strava queda en el historial desde su día.
+  if (cache.ftpStrava) cache.ftpVistos = [...(cache.ftpVistos || []), cache.ftpStrava];
   cache.ftpStrava = {ftp, desde: hoyLocal};
 }
 
@@ -337,7 +339,7 @@ const calendario = leerCalendario(process.env.PANEL_CARRERAS || '');
 // se suman a PANEL_FTP. El FTP ya es público (widget.json), así que puede ir en claro.
 const rutaFtp = new URL('../plan/ftp.txt', import.meta.url);
 const textoFtp = existsSync(rutaFtp) ? readFileSync(rutaFtp, 'utf8') : '';
-const ftpHist = conFtpStrava(leerFtp(`${process.env.PANEL_FTP || ''}\n${textoFtp}`, ftp), cache.ftpStrava);
+const ftpHist = [...(cache.ftpVistos || []), cache.ftpStrava].reduce((l, v) => conFtpStrava(l, v), leerFtp(`${process.env.PANEL_FTP || ''}\n${textoFtp}`, ftp));
 const horasSemana = leerSemana(process.env.PANEL_SEMANA || '');
 const rutaAjustes = new URL('../plan/ajustes.txt', import.meta.url);
 const textoAjustes = existsSync(rutaAjustes) ? readFileSync(rutaAjustes, 'utf8') : '';
