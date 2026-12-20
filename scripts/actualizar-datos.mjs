@@ -18,7 +18,7 @@ import {writeFileSync, readFileSync, existsSync, mkdirSync} from 'node:fs';
 import {join, dirname} from 'node:path';
 import {cifrar, cifrarPanel, descifrar, aColumnas, deColumnas} from './cifrado.mjs';
 import {necesita, pedirToken, leerRefreshToken, guardarRefreshToken, api, uso, quedaTiempo, LimiteStrava} from './strava.mjs';
-import {curvaPotencia, tiempoEnZonas, zonasPotencia, desacoplamiento, durabilidad, ritmoSubidas} from './analisis.mjs';
+import {curvaPotencia, potenciaNormalizada, tiempoEnZonas, zonasPotencia, desacoplamiento, durabilidad, ritmoSubidas} from './analisis.mjs';
 import {notas, leerPuesto} from './carreras.mjs';
 import {sensaciones} from './sensaciones.mjs';
 import {clavePublica, leerLugarChat, leerSensacionesChat, leerTokenChat} from './sensaciones-chat.mjs';
@@ -202,7 +202,11 @@ for (const a of actividades) {
   const det = cache.detalles[a.id];
   // Las salidas largas con potencia leídas antes de medir la durabilidad se vuelven a pedir una vez.
   const sinDur = det && ((det.dur === undefined && a.w && a.w * a.horas * 3.6 >= 1800) || (det.sim === undefined && a.w && a.horas >= SIM_H));
-  if (a.ts >= ventanaStreams && (a.np != null || a.fc != null) && (det?.v !== DETALLE || sinDur || (a.np != null && zonasKey && det.zz !== zonasKey))) tareas.push({tipo: 'streams', a});
+  // Con potenciómetro pero sin normalizada de Strava (pasa en algunas salidas de MTB): se
+  // vuelve a pedir una vez para calcularla del stream; si no, la carga saldría del pulso.
+  const sinNp = det && a.np == null && det.curva && det.np === undefined;
+  const conW = a.np != null || det?.np;
+  if (a.ts >= ventanaStreams && (a.np != null || a.fc != null) && (det?.v !== DETALLE || sinDur || sinNp || (conW && zonasKey && det.zz !== zonasKey))) tareas.push({tipo: 'streams', a});
   if (a.ts >= ahora - DIAS_SEGMENTOS * 86400 && a.prs > 0 && !cache.revisadas[a.id]) tareas.push({tipo: 'segmentos', a});
 }
 const pendientesAntes = tareas.length;
@@ -230,6 +234,7 @@ try {
       const det = {v: DETALLE, dur: null, sim: null, ...(zonasKey ? {zz: zonasKey} : {})};
       if (s.watts?.data?.length) {
         det.curva = curvaPotencia(tiempo, s.watts.data);
+        if (t.a.np == null) { const p = potenciaNormalizada(tiempo, s.watts.data); det.np = p?.np ?? null; det.w = p?.w ?? null; }
         det.dur = durabilidad(tiempo, s.watts.data);
         if (t.a.horas >= SIM_H && s.altitude?.data?.length) det.sim = ritmoSubidas(tiempo, s.watts.data, s.altitude.data, s.distance?.data);
         if (zonasW.length) det.zw = tiempoEnZonas(tiempo, s.watts.data, zonasW);
@@ -257,6 +262,13 @@ try {
   console.log(e.message);
 }
 guardarCache();
+// Salidas con potencia del stream y sin normalizada de Strava: se usa la calculada aquí.
+let npStream = 0;
+for (const a of actividades) {
+  const d = cache.detalles[a.id];
+  if (a.np == null && d?.np) { a.np = d.np; a.w = a.w ?? d.w ?? null; npStream++; }
+}
+if (npStream) console.log(`Potencia normalizada calculada del stream en ${npStream} salidas.`);
 console.log(`Detalle: ${hechas} procesados, ${pendientesAntes - hechas} pendientes para las siguientes ejecuciones${errores ? `, ${errores} con error de Strava` : ''}.`);
 
 // --- Clima de las carreras (Open-Meteo, coordenadas redondeadas a ~10 km) ------

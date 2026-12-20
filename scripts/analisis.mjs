@@ -20,6 +20,20 @@ export function porSegundo(tiempos, valores) {
   return out;
 }
 
+// Potencia normalizada (media móvil de 30 s, media de la 4.ª potencia, raíz 4.ª) y media,
+// para las salidas con potenciómetro en las que Strava no da la normalizada.
+export function potenciaNormalizada(tiempos, vatios) {
+  const s = porSegundo(tiempos, vatios);
+  if (s.length < 60) return null;
+  let suma = 0, acc = 0, n = 0, total = 0;
+  for (let i = 0; i < s.length; i++) {
+    suma += s[i]; total += s[i];
+    if (i >= 30) suma -= s[i - 30];
+    if (i >= 29) { acc += (suma / 30) ** 4; n++; }
+  }
+  return {np: Math.round((acc / n) ** 0.25), w: Math.round(total / s.length)};
+}
+
 // Mejor media de potencia para cada duración.
 export function curvaPotencia(tiempos, vatios) {
   const s = porSegundo(tiempos, vatios);
