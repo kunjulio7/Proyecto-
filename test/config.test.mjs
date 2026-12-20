@@ -46,3 +46,9 @@ test('ajustes: acepta el tipo «test» (test de FTP)', async () => {
   const a = leerAjustes('2026-12-19 | test | 2,5\n2026-12-20 | Test de FTP | 2');
   assert.deepEqual(a.map((x) => [x.tipo, x.h]), [['test', 2.5], ['test', 2]]);
 });
+
+test('FTP con fecha en plan/ftp.txt: cuenta desde el día siguiente al test', () => {
+  const h = conFtpStrava(leerFtp('2024-01-01=290\n2026-12-02=300\n# comentario\n2026-12-19=325', 325), {ftp: 325, desde: '2026-12-18'});
+  assert.deepEqual(h.at(-1), {desde: '2026-12-19', ftp: 325});
+  assert.equal(h.length, 3);
+});
