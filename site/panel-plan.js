@@ -77,12 +77,15 @@
   P.bloqueFondo = (f) => (mes(f) === '2027-03' ? 30 : mes(f) === '2027-04' ? 40 : 0);
   const ssEnFondo = (f, bloque = P.bloqueFondo(f)) => {
     if (!bloque) return null;
-    const pct = mes(f) === '2027-04' ? '90–95' : '88–94';
-    return `Z2 y, en la 3ª–4ª hora, 2 × ${bloque / 2} min al ${pct} % del FTP.`;
+    const pct = mes(f) === '2027-04' ? '90–95' : '88–94', n = bloque >= 30 ? 2 : 1;
+    return `Z2 y, en la 3ª–4ª hora, ${n} × ${bloque / n} min al ${pct} % del FTP.`;
   };
   const bloques3030 = (f) => (f >= '2027-03-01' && f <= '2027-05-15' ? (f >= '2027-04-01' ? 4 : 3) : 0);
-  P.iFSesion = (tipo, f, sem, bloque) => {
+  // Fondos y simulacros de 6 h o más: subidas al 72–75 % de principio a fin (IF ~0,72).
+  const largo6 = (tipo, h) => (tipo === 'fondo' || tipo === 'simulacro') && h >= 6;
+  P.iFSesion = (tipo, f, sem, bloque, h = 0) => {
     if (sem === 'carga' && tipo === 'fondo' && ssEnFondo(f, bloque)) return 0.73;
+    if (largo6(tipo, h)) return 0.72;
     if (sem === 'carga' && tipo === 'medio' && bloques3030(f)) return 0.74;
     return TIPOS[tipo]?.iF || 0;
   };
@@ -93,6 +96,11 @@
     if (est) return est;
     const comida = `Objetivo ${P.hidratosDe(f)} g de hidratos/h desde el minuto 30 (bidón con maltodextrina+fructosa y geles).`;
     const carga = sem === 'carga';
+    if (largo6(tipo, h)) {
+      const w = ftp ? ` (≈ ${Math.round(0.72 * ftp)}–${Math.round(0.75 * ftp)} W)` : '';
+      const extra = tipo === 'fondo' && carga && ssEnFondo(f, bloque) ? ` ${ssEnFondo(f, bloque).replace('Z2 y, en', 'En')}` : '';
+      return `Subidas al 72–75 % del FTP${w} desde la primera hasta la última, también en la última hora y media. Llanos y bajadas en Z2. Paradas cortas: 10 min en total como mucho.${extra} ${comida}`;
+    }
     if (tipo === 'fondo') return `${(carga && ssEnFondo(f, bloque)) || TIPOS.fondo.d.split('. ')[0] + '.'} ${comida}`;
     if (tipo === 'medio') { const b = carga ? bloques3030(f) : 0; return b ? `Z2 con ${b} bloques de 6 × 30/30 (30 s al 130 % del FTP, 30 s suave), 5 min entre bloques. ${comida}` : `${TIPOS.medio.d} ${comida}`; }
     if (tipo === 'simulacro') return ftp ? TIPOS.simulacro.d.replace('del FTP como máximo.', `del FTP como máximo (≈ ${Math.round(0.72 * ftp)}–${Math.round(0.74 * ftp)} W).`) : TIPOS.simulacro.d;
@@ -187,14 +195,14 @@
       else if (s.tipo === 'activacion') s.h = Math.min(s.dispo, 1);
       else variables.push(s);
     }
-    const iFde = (s) => P.iFSesion(s.tipo, s.fecha, tipo, bloque);
+    const iFde = (s, h = s.h) => P.iFSesion(s.tipo, s.fecha, tipo, bloque, h);
     const fijo = S.filter((s) => activo(s.i) && !variables.includes(s)).reduce((a, s) => a + (s.tss || tssDe(s.h, iFde(s))), 0);
     const fuera = S.filter((s) => !activo(s.i)).reduce((a, s) => a + (s.tss || 0), 0);
     // Mínimos: el fondo largo de las semanas de carga crece hacia la Gigante; el simulacro, de 7 a 8 h.
     // Sin pasar de la holgura del día (dispo ya la incluye).
     const minH = (s) => (s.tipo === 'simulacro' ? Math.min(Math.max(s.dispo, 7), 8)
       : s.tipo === 'fondo' && tipo === 'carga' ? Math.min(s.dispo, P.fondoMinimo(s.fecha)) : 0);
-    const conEscala = (k) => variables.reduce((a, s) => a + tssDe(Math.min(bProxima && s.tipo === 'fondo' ? 5 : Infinity, Math.max(minH(s), Math.max(0.75, s.dispo * k))), iFde(s)), 0);
+    const conEscala = (k) => variables.reduce((a, s) => { const h = Math.min(bProxima && s.tipo === 'fondo' ? 5 : Infinity, Math.max(minH(s), Math.max(0.75, s.dispo * k))); return a + tssDe(h, iFde(s, h)); }, 0);
     let lo = 0.3, hi = 1;
     const resto = target - fijo - fuera;
     if (conEscala(hi) <= resto) lo = hi;
@@ -249,9 +257,10 @@
       }
       // Escalera de cada tipo de sesión de calidad: sube un escalón después de cada semana de
       // carga en que se hizo; la descarga y las semanas de carrera no suben, y nunca baja. El
-      // umbral y el VO2 empiezan abajo el día que aparecen. Tope de 150 min en zona por semana
-      // sumando sweet spot, umbral y los bloques dentro del fondo: si se pasa, primero se
-      // acortan los del fondo y después el escalón se queda igual esa semana.
+      // umbral y el VO2 empiezan abajo el día que aparecen. Tope de minutos en zona por semana
+      // (180 en marzo y abril, 150 el resto) sumando sweet spot, umbral y los bloques dentro del
+      // fondo: si se pasa, primero se acortan los del fondo (como poco 1 × 20) y después el
+      // escalón se queda igual esa semana.
       const ultimo = (t) => (ESCALERA[t] ? ESCALERA[t].length - 1 : 0);
       const enZona = (t, n) => { const e = ESCALERA[t]?.[Math.min(n, ultimo(t))]; return e ? e[0] * e[1] : 0; };
       const lv = {ss: 1, fuerza: 1, umbral: 0, vo2: 0, tempo: 0}, usado = {...lv};
@@ -269,8 +278,9 @@
         const conFondo = w.tipo === 'carga' && !['Específico', 'Puesta a punto'].includes(w.fase);
         let bloque = conFondo ? P.bloqueFondo(addDias(w.lunes, 5)) : 0;
         const total = () => tipos.filter((t) => t === 'ss' || t === 'umbral').reduce((a, t) => a + enZona(t, niveles[t]), 0) + bloque;
-        while (total() > 150 && bloque > 0) bloque = bloque > 30 ? 30 : 0;
-        if (total() > 150) for (const t of ['ss', 'umbral']) if (tipos.includes(t) && niveles[t] > usado[t]) { niveles[t] = usado[t]; lv[t] = usado[t]; }
+        const tope = ['2027-03', '2027-04'].includes(addDias(w.lunes, 5).slice(0, 7)) ? 180 : 150;
+        while (total() > tope && bloque > 20) bloque = bloque > 30 ? 30 : 20;
+        if (total() > tope) for (const t of ['ss', 'umbral']) if (tipos.includes(t) && niveles[t] > usado[t]) { niveles[t] = usado[t]; lv[t] = usado[t]; }
         for (const t of tipos) usado[t] = niveles[t];
         if (w.tipo === 'carga') for (const t of tipos) lv[t] = Math.min(niveles[t] + 1, ultimo(t));
         Object.assign(w, {niveles, bloque});
