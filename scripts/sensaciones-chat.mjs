@@ -77,6 +77,27 @@ export function leerLugarChat(password, texto = '') {
   return lugar;
 }
 
+// Guías del día para «Hoy» (plan/guias.cifrado, línea "guias | {json}"): qué comer en
+// los fondos, la sesión de pesas, el material antes de una carrera y el ritmo de la
+// Gigante. Llevan datos de salud y de dieta, así que van cifradas. La última línea válida
+// manda: para cambiar una guía se añade una línea nueva con el JSON entero.
+export function leerGuiasChat(password, texto = '') {
+  let guias = null;
+  for (const l of String(texto).split(/\r?\n/).map((x) => x.trim()).filter((x) => x && !x.startsWith('#'))) {
+    try {
+      const m = descifrarLinea(password, l).match(/^guias\s*\|\s*(\{.*\})\s*$/s);
+      const g = m && JSON.parse(m[1]);
+      if (g && typeof g === 'object' && !Array.isArray(g)) guias = g;
+    } catch { /* línea de otra contraseña o JSON roto: se salta */ }
+  }
+  return guias;
+}
+
 if (import.meta.url === `file://${process.argv[1]}` && process.argv[2] === 'cifrar') {
   console.log(cifrarLinea(process.argv[3], process.argv.slice(4).join(' ')));
+}
+// node scripts/sensaciones-chat.mjs guias <pública> guias.json >> plan/guias.cifrado
+if (import.meta.url === `file://${process.argv[1]}` && process.argv[2] === 'guias') {
+  const {readFileSync} = await import('node:fs');
+  console.log(cifrarLinea(process.argv[3], `guias | ${JSON.stringify(JSON.parse(readFileSync(process.argv[4], 'utf8')))}`));
 }

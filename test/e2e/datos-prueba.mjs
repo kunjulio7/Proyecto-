@@ -93,6 +93,18 @@ export function datosPrueba({hoy = '2026-12-01', anios = 4, vacio = false} = {})
       }),
       detalles, segmentos, carreras, sensaciones: sens, sens_chat: [{repo: 'prueba/panel', pub: 'JQ2Xn9uvc8C4dYqVK7F//lwLDhR2Xq63qGwmpgHc32c=', token: TOKEN_PRUEBA}],
       lugar: [{nombre: 'Pueblo de Prueba', lat: 40, lon: -0.1}],
+      // Guías inventadas con la forma de plan/guias.cifrado: algo sale cada día.
+      guias: [{
+        comida: {meses: [{desde: '1900-01-01', horas: 5, bidones: '3 de 50 g y 1 de agua', solido: '3 rebanadas y 150 g de membrillo', total: 340, mezcla: '35 g de maltodextrina, 15 g de fructosa y 1 g de sal'}],
+          reglas: ['Empieza a los 20 min y come cada 20 min.', 'Come en llano o al empezar una bajada fácil.'], desayuno: 'Desayuno 1-2 h antes.', medio: 'Los mismos g/h que en el fondo largo.'},
+        pesas: {periodos: [{desde: '1900-01-01', hasta: '2999-12-31', dias: {0: 'corta', 1: 'principal', 2: 'principal', 3: 'principal', 4: 'principal', 5: 'principal', 6: 'corta'}, descargaMitad: true}],
+          pesos: [{desde: '1900-01-01', texto: 'Sentadilla y peso muerto con 12 kg, 2 × 12'}],
+          sesiones: {principal: {titulo: 'Pesas: sesión principal', pasos: ['Calienta 5 min', 'Sentadilla con la kettlebell al pecho', 'Peso muerto rumano, bajando en 3 s']}, corta: {titulo: 'Pesas: sesión corta', pasos: ['Subida a cajón, gemelo, plancha y dead bug, 2 series de cada']}},
+          reglas: ['Al menos 3 h después de la bici.'], descarga: 'Semana suave: una sola sesión, con la mitad de series.', antes: 'Nada de pierna: hay test, simulacro o carrera en menos de 72 h.'},
+        carrera: {semana: {titulo: 'Una semana antes de la carrera', pasos: ['Sellante: abrir y mirar']}, vispera: {titulo: 'Víspera: material', pasos: ['Presión con manómetro y apuntada']}, dia: {titulo: 'En carrera', pasos: ['GPS grabando 5 min antes de salir']}},
+        gigante: {carga: {titulo: 'Llenar depósitos', pasos: ['Muchos hidratos hoy, en 5 comidas']}, desayuno: 'Desayuno 2 h antes.', comida: '8 bidones de 80 g.', umbralFtp: 335, ritmo: {A: ['Puertos a 245-250 W'], B: ['Puertos a 233-238 W']}, reglas: ['Pulso de alarma: 160']},
+        simulacro: ['Subir a 220-225 W después de la 6ª hora']
+      }],
       calendario: leerCalendario(`${yC}-02-21 | Castellón Gravel Race | B\n${yC}-04-03 | Vuelta Ibiza | B\n${yC}-05-01 | Gigante Small | B\n${yC}-06-05 | Gigante de Piedra | A\n${yC}-09-18 | Pedals de Foc | C`),
       semana: [{horas: [...SEMANA_DEFECTO]}],
       ajustes: [{fecha: hoy, tipo: 'z2', h: 1.5}]

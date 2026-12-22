@@ -82,6 +82,8 @@
   };
   const bloques3030 = (f) => (f >= '2027-03-01' && f <= '2027-05-15' ? (f >= '2027-04-01' ? 4 : 3) : 0);
   // Fondos y simulacros de 6 h o más: subidas al 72–75 % de principio a fin (IF ~0,72).
+  // Solo en el simulacro: ensayar una vez el bajón de la Gigante.
+  const BAJON = 'En la última hora, ensaya el bajón una vez: unos 30 g de hidratos, 10 min a 180–200 W y vuelta al ritmo hasta el siguiente puerto.';
   const largo6 = (tipo, h) => (tipo === 'fondo' || tipo === 'simulacro') && h >= 6;
   P.iFSesion = (tipo, f, sem, bloque, h = 0) => {
     if (sem === 'carga' && tipo === 'fondo' && ssEnFondo(f, bloque)) return 0.73;
@@ -99,11 +101,11 @@
     if (largo6(tipo, h)) {
       const w = ftp ? ` (≈ ${Math.round(0.72 * ftp)}–${Math.round(0.75 * ftp)} W)` : '';
       const extra = tipo === 'fondo' && carga && ssEnFondo(f, bloque) ? ` ${ssEnFondo(f, bloque).replace('Z2 y, en', 'En')}` : '';
-      return `Subidas al 72–75 % del FTP${w} desde la primera hasta la última, también en la última hora y media. Llanos y bajadas en Z2. Paradas cortas: 10 min en total como mucho.${extra} ${comida}`;
+      return `Subidas al 72–75 % del FTP${w} desde la primera hasta la última, también en la última hora y media. Llanos y bajadas en Z2. Paradas cortas: 10 min en total como mucho.${extra} ${comida}${tipo === 'simulacro' ? ` ${BAJON}` : ''}`;
     }
     if (tipo === 'fondo') return `${(carga && ssEnFondo(f, bloque)) || TIPOS.fondo.d.split('. ')[0] + '.'} ${comida}`;
     if (tipo === 'medio') { const b = carga ? bloques3030(f) : 0; return b ? `Z2 con ${b} bloques de 6 × 30/30 (30 s al 130 % del FTP, 30 s suave), 5 min entre bloques. ${comida}` : `${TIPOS.medio.d} ${comida}`; }
-    if (tipo === 'simulacro') return ftp ? TIPOS.simulacro.d.replace('del FTP como máximo.', `del FTP como máximo (≈ ${Math.round(0.72 * ftp)}–${Math.round(0.74 * ftp)} W).`) : TIPOS.simulacro.d;
+    if (tipo === 'simulacro') return `${ftp ? TIPOS.simulacro.d.replace('del FTP como máximo.', `del FTP como máximo (≈ ${Math.round(0.72 * ftp)}–${Math.round(0.74 * ftp)} W).`) : TIPOS.simulacro.d} ${BAJON}`;
     return TIPOS[tipo].d;
   };
 
@@ -759,6 +761,15 @@
     const iHoy = p ? p.semana.dias.findIndex((x) => x.hoy) : -1;
     const man = iHoy >= 0 && iHoy < 6 ? p.semana.dias[iHoy + 1] : p?.semanas?.[1] ? null : null;
     if (man) { const tm = TIPOS[man.nuevo?.tipo || man.tipo]; const hm = man.nuevo ? man.nuevo.h : man.h; el.append(P.nodo('p', 'pe-s pe-hoy-man', `Mañana: ${man.carrera ? man.carrera.nombre : tm.n}${hm ? ` · ${fH(hm)}` : ''}`)); }
+    // Para hoy: lo que dicen las guías (comida, pesas, material, ritmo) de este día.
+    const G = (dash.data('guias')?.data || [])[0];
+    if (G && P.guiasDia) {
+      const proximos = new Map((p?.semanas || []).flatMap((w) => w.sesiones || []).map((x) => [x.fecha, x.tipo]));
+      for (const x of p?.semana?.dias || []) proximos.set(x.fecha, x.nuevo?.tipo || x.tipo);
+      const tipo = d ? d.nuevo?.tipo || d.tipo : null, h = d ? (d.nuevo ? d.nuevo.h : d.h) : 0;
+      const cg = P.cajaGuias(P.guiasDia(G, {fecha: hoy, tipo, h, sem: s?.tipo, ftp: ftpHoy(), proximos, calendario: dash.data('calendario')?.data || []}));
+      if (cg) el.append(cg);
+    }
     // Estado
     const st = P.nodo('div', 'pe-stats3 pe-hoy-stats');
     if (H) {

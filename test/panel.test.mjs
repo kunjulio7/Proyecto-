@@ -439,4 +439,8 @@ test('plan hasta junio: descargas fijas, escalera por tipo, carreras por etapas 
   assert.match(P.textoSesion('simulacro', 7.5, 0, '2027-05-15', 'carga', 325), /^Subidas al 72–75 % del FTP \(≈ 234–244 W\).*10 min en total como mucho\. Objetivo 80–90 g/);
   assert.match(P.textoSesion('fondo', 6.5, 0, '2027-04-03', 'carga', 325, 40), /como mucho\. En la 3ª–4ª hora, 2 × 20 min/);
   assert.equal(P.iFSesion('simulacro', '2027-05-15', 'carga', 0, 7.5), 0.72);
+  // El bajón se ensaya solo en el simulacro, no en los fondos.
+  assert.match(P.textoSesion('simulacro', 7.5, 0, '2027-05-15', 'carga', 325), /geles\)\. En la última hora, ensaya el bajón una vez: unos 30 g de hidratos, 10 min a 180–200 W y vuelta al ritmo hasta el siguiente puerto\.$/);
+  assert.match(P.textoSesion('simulacro', 5.5, 0, '2027-04-24', 'carga', 325), /ensaya el bajón/);
+  assert.doesNotMatch(P.textoSesion('fondo', 6.5, 0, '2027-04-03', 'carga', 325, 40), /bajón/);
 });
