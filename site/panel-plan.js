@@ -34,7 +34,7 @@
   // min más en zona); en la descarga no sube y el ciclo siguiente arranca en el último
   // escalón alcanzado, sin reiniciarse. [series, minutos, recuperación en min]; la recuperación 'm' es la mitad.
   const ESCALERA = {
-    ss: [[3, 12, 5], [3, 15, 5], [3, 17, 5], [3, 20, 5], [2, 30, 8], [3, 25, 6], [2, 40, 10], [3, 30, 8]],
+    ss: [[3, 12, 5], [3, 15, 5], [3, 17, 5], [3, 18, 5], [3, 20, 5], [2, 30, 8], [3, 25, 6], [2, 40, 10], [3, 30, 8]],
     umbral: [[4, 8, 'm'], [3, 12, 'm'], [4, 10, 'm'], [3, 15, 'm'], [2, 20, 'm'], [3, 17, 'm'], [2, 25, 'm'], [3, 20, 'm']],
     tempo: [[2, 20, 5], [2, 25, 5], [3, 20, 5], [2, 30, 5], [3, 25, 5], [2, 40, 8], [3, 30, 8]],
     vo2: [[5, 3, 3], [6, 3, 3], [5, 4, 4], [6, 4, 4], [5, 5, 5], [6, 5, 5]],

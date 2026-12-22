@@ -338,10 +338,11 @@ test('plan: las sesiones de calidad progresan y la descarga llega cada 4 semanas
   // Ciclos fijos desde el 7-12-2026: la descarga es la semana del 28-12, no se aleja.
   assert.equal(p.semanas.find((s) => s.tipo === 'descarga').lunes, '2026-12-28');
   assert.deepEqual(['2026-12-07', '2026-12-14', '2026-12-21', '2026-12-28', '2027-01-04', '2027-01-18'].map(P.nivelPlan), [1, 2, 3, 3, 3, 5]);
-  // Sweet spot: 3×15 → 3×17 → 3×20, y si no cabe en el tiempo baja un escalón.
+  // Sweet spot: 3×15 → 3×17 → 3×18 → 3×20, y si no cabe en el tiempo baja un escalón.
   assert.match(P.estructuraSesion('ss', 2, 1), /^3 × 15 min/);
   assert.match(P.estructuraSesion('ss', 2, 2), /^3 × 17 min/);
-  assert.match(P.estructuraSesion('ss', 2, 3), /^3 × 20 min/);
+  assert.match(P.estructuraSesion('ss', 2, 3), /^3 × 18 min/);
+  assert.match(P.estructuraSesion('ss', 2, 4), /^3 × 20 min/);
   assert.match(P.estructuraSesion('ss', 1.25, 3), /^3 × 12 min/);
   assert.match(P.estructuraSesion('umbral', 1.5, 2), /4 × 10 min.*5 min suaves/);
   assert.equal(P.estructuraSesion('z2', 2, 3), null);
@@ -364,7 +365,8 @@ test('plan: parte de la carga real reciente y las horas no la recortan', () => {
 test('plan: el sweet spot nunca retrocede en las semanas de carga (le da el tiempo de su escalón)', () => {
   const d = panel('2026-12-16T12:00:00', {...base, actividades: historial(), calendario: cal2027});
   const P = d.__ctx.window.pe, p = d.data('plan').data;
-  assert.equal(P.horasNivel('ss', 3), 1.75);
+  assert.equal(P.horasNivel('ss', 3), 1.5);
+  assert.equal(P.horasNivel('ss', 4), 1.75);
   const enZona = (txt) => { const m = txt?.match(/\((\d+) min en zona\)/); return m ? +m[1] : 0; };
   let ultimo = 0;
   for (const s of p.semanas.filter((x) => x.tipo === 'carga')) {
