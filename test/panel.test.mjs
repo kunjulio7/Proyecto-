@@ -376,3 +376,22 @@ test('plan: el sweet spot nunca retrocede en las semanas de carga (le da el tiem
     }
   }
 });
+
+test('plan: fondos hacia la Gigante (comida, duración mínima, trabajo dentro y simulacro)', () => {
+  const d = panel('2026-12-16T12:00:00', {...base, actividades: historial(), calendario: cal2027});
+  const P = d.__ctx.window.pe, p = d.data('plan').data;
+  assert.deepEqual(['2027-01-31', '2027-02-10', '2027-03-01'].map(P.hidratosDe), ['65–70', '70–80', '80–90']);
+  assert.deepEqual(['2027-01-09', '2027-02-06', '2027-03-06', '2027-04-03', '2027-05-08'].map(P.fondoMinimo), [5, 5.5, 6, 6.5, 7]);
+  assert.match(P.textoSesion('fondo', 6, 7, '2027-03-06', 'carga'), /^Z2 y, en la 3ª–4ª hora, 2 × 15 min al 88–94 %.*80–90 g de hidratos/);
+  assert.match(P.textoSesion('fondo', 6.5, 9, '2027-04-03', 'carga'), /2 × 20 min al 90–95 %/);
+  assert.doesNotMatch(P.textoSesion('fondo', 5, 9, '2027-03-20', 'descarga'), /2 × 15/);
+  assert.match(P.textoSesion('medio', 3, 7, '2027-03-07', 'carga'), /3 bloques de 6 × 30\/30/);
+  assert.match(P.textoSesion('medio', 3, 9, '2027-04-04', 'carga'), /4 bloques/);
+  assert.doesNotMatch(P.textoSesion('medio', 3, 9, '2027-05-20', 'carga'), /30\/30/);
+  assert.match(P.textoSesion('simulacro', 7.5, 11, '2027-04-24', 'carga', 325), /≈ 234–241 W/);
+  assert.equal(P.iFSesion('fondo', '2027-03-06', 'carga'), 0.73);
+  assert.equal(P.iFSesion('fondo', '2027-03-06', 'descarga'), 0.7);
+  // Fondo largo de las semanas de carga: al menos el mínimo del mes (dentro de la holgura).
+  for (const s of p.semanas.filter((x) => x.tipo === 'carga'))
+    for (const f of s.sesiones.filter((x) => x.tipo === 'fondo')) assert.ok(f.h >= Math.min(f.dispo, P.fondoMinimo(f.fecha)), `${f.fecha}: ${f.h} h`);
+});
