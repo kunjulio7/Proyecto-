@@ -34,7 +34,7 @@
   // min más en zona); en la descarga no sube y el ciclo siguiente arranca en el último
   // escalón alcanzado, sin reiniciarse. [series, minutos, recuperación en min]; la recuperación 'm' es la mitad.
   const ESCALERA = {
-    ss: [[3, 12, 5], [3, 15, 5], [3, 17, 5], [3, 20, 5], [2, 30, 8], [3, 25, 6], [2, 40, 10], [3, 30, 8]],
+    ss: [[3, 12, 5], [3, 15, 5], [3, 17, 5], [3, 18, 5], [3, 20, 5], [2, 30, 8], [3, 25, 6], [2, 40, 10], [3, 30, 8]],
     umbral: [[4, 8, 'm'], [3, 12, 'm'], [4, 10, 'm'], [3, 15, 'm'], [2, 20, 'm'], [3, 17, 'm'], [2, 25, 'm'], [3, 20, 'm']],
     tempo: [[2, 20, 5], [2, 25, 5], [3, 20, 5], [2, 30, 5], [3, 25, 5], [2, 40, 8], [3, 30, 8]],
     vo2: [[5, 3, 3], [6, 3, 3], [5, 4, 4], [6, 4, 4], [5, 5, 5], [6, 5, 5]],
@@ -46,6 +46,15 @@
   const semanasDesdeAncla = (lunes) => Math.max(0, Math.round(difDias(ANCLA, lunes) / 7));
   const nivelDe = (lunes) => { const w = semanasDesdeAncla(lunes); return 1 + 2 * Math.floor(w / 4) + Math.min(w % 4, 2); };
   P.nivelPlan = nivelDe;
+  // Horas que pide el escalón del nivel (bloque principal + 25' de calentamiento y vuelta),
+  // redondeadas al cuarto de hora, para que la sesión no baje de escalón por falta de tiempo.
+  const durBloque = ([n, m, r]) => n * m + (n - 1) * (r === 'm' ? m / 2 : r);
+  P.horasNivel = (tipo, nivel) => {
+    const E = ESCALERA[tipo];
+    if (!E) return 0;
+    const i = Math.max(0, Math.min(E.length - 1, Math.round(nivel || 0)));
+    return Math.ceil((durBloque(E[i]) + 25) / 15) / 4;
+  };
   const ZONA_TXT = {ss: (z) => `al ${z[0]}–${z[1]} % del FTP`, umbral: (z) => `al ${z[0]}–${z[1]} % del FTP`, tempo: () => 'en Z3', vo2: (z) => `al ${z[0]}–${z[1]} % del FTP`, fuerza: () => 'en subida a 50–60 rpm en Z3'};
   // Bloque principal según el nivel y lo que cabe en la duración (15' de calentamiento y 10' de vuelta).
   P.estructuraSesion = (tipo, h, nivel) => {
@@ -53,8 +62,7 @@
     if (!E) return null;
     const total = (h || 0) * 60 - 25;
     let i = Math.max(0, Math.min(E.length - 1, Math.round(nivel || 0)));
-    const dur = ([n, m, r]) => n * m + (n - 1) * (r === 'm' ? m / 2 : r);
-    while (i > 0 && dur(E[i]) > total) i--;
+    while (i > 0 && durBloque(E[i]) > total) i--;
     const [n, m, r] = E[i], rec = r === 'm' ? m / 2 : r;
     const z = TIPOS[tipo].z;
     const base = tipo === 'fuerza' ? 'Base en Z2 con ' : '';
@@ -125,7 +133,7 @@
     const variables = [];
     for (const s of S) {
       if (!activo(s.i) || s.h || s.tipo === 'descanso' || s.tipo === 'carrera') continue;
-      if (['ss', 'umbral', 'vo2', 'tempo', 'fuerza', 'test'].includes(s.tipo)) s.h = Math.min(s.dispo, s.tipo === 'vo2' ? 1.25 : 1.5);
+      if (['ss', 'umbral', 'vo2', 'tempo', 'fuerza', 'test'].includes(s.tipo)) s.h = Math.min(s.dispo, Math.max(s.tipo === 'vo2' ? 1.25 : 1.5, P.horasNivel(s.tipo, nivelDe(lunes))));
       else if (s.tipo === 'recup') s.h = Math.min(s.dispo, 1);
       else if (s.tipo === 'activacion') s.h = Math.min(s.dispo, 1);
       else variables.push(s);
