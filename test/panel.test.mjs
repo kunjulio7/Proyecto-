@@ -371,8 +371,8 @@ test('plan: el sweet spot nunca retrocede en las semanas de carga (le da el tiem
   let ultimo = 0;
   for (const s of p.semanas.filter((x) => x.tipo === 'carga')) {
     for (const ses of s.sesiones.filter((x) => ['ss', 'umbral', 'tempo', 'vo2', 'fuerza'].includes(x.tipo))) {
-      assert.ok(ses.h >= P.horasNivel(ses.tipo, s.nivel) || ses.h >= ses.dispo, `${s.lunes} ${ses.tipo}: ${ses.h} h`);
-      if (ses.tipo === 'ss') { const z = enZona(P.estructuraSesion('ss', ses.h, s.nivel)); assert.ok(z >= ultimo, `${s.lunes}: ${z} < ${ultimo} min`); ultimo = z; }
+      assert.ok(ses.h >= P.horasNivel(ses.tipo, s.niveles[ses.tipo]) || ses.h >= ses.dispo, `${s.lunes} ${ses.tipo}: ${ses.h} h`);
+      if (ses.tipo === 'ss') { const z = enZona(P.estructuraSesion('ss', ses.h, s.niveles.ss)); assert.ok(z >= ultimo, `${s.lunes}: ${z} < ${ultimo} min`); ultimo = z; }
     }
   }
 });
@@ -391,7 +391,46 @@ test('plan: fondos hacia la Gigante (comida, duración mínima, trabajo dentro y
   assert.match(P.textoSesion('simulacro', 7.5, 11, '2027-04-24', 'carga', 325), /≈ 234–241 W/);
   assert.equal(P.iFSesion('fondo', '2027-03-06', 'carga'), 0.73);
   assert.equal(P.iFSesion('fondo', '2027-03-06', 'descarga'), 0.7);
-  // Fondo largo de las semanas de carga: al menos el mínimo del mes (dentro de la holgura).
+  // Fondo largo de las semanas de carga: al menos el mínimo del mes (dentro de la holgura);
+  // la semana antes de una carrera B, 5 h.
   for (const s of p.semanas.filter((x) => x.tipo === 'carga'))
-    for (const f of s.sesiones.filter((x) => x.tipo === 'fondo')) assert.ok(f.h >= Math.min(f.dispo, P.fondoMinimo(f.fecha)), `${f.fecha}: ${f.h} h`);
+    for (const f of s.sesiones.filter((x) => x.tipo === 'fondo')) assert.ok(f.h >= Math.min(f.dispo, s.bProxima ? 5 : P.fondoMinimo(f.fecha)), `${f.fecha}: ${f.h} h`);
+});
+
+test('plan hasta junio: descargas fijas, escalera por tipo, carreras por etapas y puesta a punto', () => {
+  const cal = [{fecha: '2027-02-21', nombre: 'Castellón Gravel Race', prioridad: 'B'}, {fecha: '2027-03-26', nombre: 'Vuelta Ibiza MTB', prioridad: 'B'},
+    {fecha: '2027-05-08', nombre: 'Gigante Small', prioridad: 'B'}, {fecha: '2027-06-05', nombre: 'Gigante de Piedra', prioridad: 'A'}];
+  const carreras = [1, 2, 3].map((i) => ({id: `ib${i}`, fecha: `2026-03-2${6 + i}T09:00:00`, nombre: `Vuelta Ibiza MTB Etapa ${i}`, km: 60, desnivel_m: 1500, horas: 3.4, tiempo_s: 12000}));
+  const plan = (hoy) => { const d = panel(hoy, {...base, actividades: historial(), calendario: cal, carreras}); return {P: d.__ctx.window.pe, p: d.data('plan').data}; };
+  const {P, p} = plan('2026-12-22T12:00:00');
+  const desc = (pl) => [...pl.semanas.filter((s) => s.tipo === 'descarga').map((s) => s.lunes)];
+  assert.deepEqual(desc(p), ['2026-12-28', '2027-01-25', '2027-03-15', '2027-04-19']);
+  // Las descargas no se mueven al pasar la carrera de febrero.
+  assert.deepEqual(desc(plan('2027-03-02T12:00:00').p), ['2027-03-15', '2027-04-19']);
+  const sem = (l) => p.semanas.find((s) => s.lunes === l);
+  const ses = (l, t) => { const s = sem(l), x = s.sesiones.find((d) => d.tipo === t); return x && P.textoSesion(t, x.h, s.niveles[t], x.fecha, s.tipo, 325, s.bloque); };
+  assert.match(ses('2027-01-04', 'ss'), /^3 × 18 min/);
+  assert.match(ses('2027-01-11', 'ss'), /^3 × 20 min/);
+  assert.match(ses('2027-03-01', 'umbral'), /^4 × 8 min/);
+  assert.match(ses('2027-04-12', 'vo2'), /^5 × 3 min/);
+  // Ibiza: 3 días de carrera, activación el jueves y Z2 antes; después, sin series.
+  assert.deepEqual([...sem('2027-03-22').sesiones.map((d) => d.tipo)], ['descanso', 'z2', 'z2', 'activacion', 'carrera', 'carrera', 'carrera']);
+  assert.ok(!['ss', 'umbral', 'vo2'].includes(sem('2027-03-29').sesiones[1].tipo));
+  // Semana antes de una carrera B: sin simulacro, fondo de 5 h como mucho. Semana de carrera: umbral corto.
+  assert.ok(!sem('2027-04-26').sesiones.some((d) => d.tipo === 'simulacro') && sem('2027-04-26').sesiones[5].h <= 5);
+  assert.match(ses('2027-05-03', 'umbral'), /^3 × 8 min/);
+  assert.equal(sem('2027-05-10').sesiones[1].tipo, 'z2');
+  assert.ok(sem('2027-05-10').sesiones.some((d) => d.tipo === 'simulacro'));
+  // Tope de 150 min en zona (sweet spot + umbral + bloques del fondo).
+  for (const s of p.semanas) {
+    const z = s.sesiones.filter((d) => ['ss', 'umbral'].includes(d.tipo)).reduce((a, d) => a + +(P.estructuraSesion(d.tipo, d.h, s.niveles[d.tipo]).match(/\((\d+) min en zona/)[1]), 0) + (s.bloque || 0);
+    assert.ok(z <= 150, `${s.lunes}: ${z} min`);
+  }
+  // Puesta a punto: ~550 TSS con fondos de 4 y 2,5 h y umbral corto; semana de carrera con descanso el viernes.
+  const pu = sem('2027-05-24'), ca = sem('2027-05-31');
+  assert.ok(pu.tss <= 560, `${pu.tss}`);
+  assert.deepEqual([pu.sesiones[5].h, pu.sesiones[6].h], [4, 2.5]);
+  assert.match(ses('2027-05-24', 'umbral'), /^3 × 8 min/);
+  assert.deepEqual([...ca.sesiones.slice(3, 5).map((d) => d.tipo)], ['activacion', 'descanso']);
+  assert.match(P.textoSesion('simulacro', 7.5, 0, '2027-04-24', 'carga', 325), /≈ 234–241 W\)\. El pulso es la alarma/);
 });

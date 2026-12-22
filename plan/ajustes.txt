@@ -2,7 +2,7 @@
 # revisión de los lunes o cuando se lo pides). Uno por línea:
 #   AAAA-MM-DD | tipo | horas (opcional)
 # Tipos: descanso, recuperacion, z2, fuerza, tempo, sweet spot, umbral, test, vo2,
-#        fondo largo, fondo medio, simulacro, activacion
+#        fondo largo, fondo medio, simulacro, activacion, carrera
 # Los días con ajuste se mantienen y el resto de la semana se recalcula alrededor.
 # La línea «# revisado: AAAA-MM-DD» marca la última revisión semanal (el panel la muestra).
 # revisado: 2026-12-21
