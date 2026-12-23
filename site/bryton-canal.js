@@ -6,7 +6,7 @@
   const SERVICIO = '50b85566-c2de-a994-094d-340090726877';
   const CANAL = '50b81188-c2de-a994-094d-340090726877';
   const ANUNCIO = 0x2014;
-  const BATERIA = 24, FTP = 33, FUNCIONES = 47, FIN_ENTRENO = 70;
+  const PAGINAS = 21, CAMPOS = 22, BATERIA = 24, FTP = 33, FUNCIONES = 47, FIN_ENTRENO = 70;
   const VALOR = 1, CONSULTA = 2, VERSION = 4, VERSION_RESP = 5, OK = 10;
 
   const suma = (b) => b.reduce((s, x) => s + x, 0) % 256;
@@ -19,7 +19,12 @@
   const consultas = {
     version: (orden) => conSuma([orden, VERSION]),
     bateria: () => conSuma([BATERIA, CONSULTA]),
-    ftp: () => conSuma([FTP, CONSULTA, 0])
+    ftp: () => conSuma([FTP, CONSULTA, 0]),
+    // Con versión 1 la respuesta llega en trozos y cada trozo se pide por su número.
+    paginas: (version, trozo, bici) => conSuma(version >= 1 ? [PAGINAS, CONSULTA, trozo, bici] : [PAGINAS, CONSULTA]),
+    campos: (version, trozo, bici, p) => conSuma(version >= 1
+      ? [CAMPOS, CONSULTA, trozo, bici, p.tipo, p.numero, p.casillas, p.modo]
+      : [CAMPOS, CONSULTA, p.tipo, p.numero, p.casillas])
   };
 
   function leerVersion(b) { return b.length >= 5 ? u16(b, 2) : null; }
@@ -39,6 +44,17 @@
   }
 
   function leerFtp(b) { return b.length >= 6 && b[2] === 0 ? u16(b, 3) : null; }
+
+  const TIPOS = ['Página', 'Vuelta', 'Ruta', 'Altitud', 'Mapa', 'Entreno', 'Altitud y subida', 'Subida'];
+
+  // Las páginas normales y las de vuelta se numeran desde 0; de las demás solo hay una.
+  function numerar(lista) {
+    const van = [0, 0];
+    return lista.map((p) => {
+      const numero = p.tipo < 2 ? van[p.tipo]++ : 0;
+      return {...p, numero, nombre: (TIPOS[p.tipo] || `Tipo ${p.tipo}`) + (p.tipo < 2 ? ` ${numero + 1}` : '')};
+    });
+  }
 
   // La respuesta de versión de la orden 47 trae, desde la versión 7, las funciones que admite el
   // aparato: 32 bits en el byte 5 y otros 32 en el 9. El bit 1 del segundo grupo es el entreno
@@ -80,7 +96,39 @@
       try { await enviar(mensaje); return await respuesta; }
       finally { clearTimeout(reloj); pendiente = null; }
     }
+    // Pide todos los trozos. El primero dice en el byte `iTotal` cuántos hay; los demás traen datos.
+    async function porTrozos(pedir, iTotal) {
+      const leer = async (n) => {
+        const b = await preguntar(pedir(n), VALOR);
+        if (b[2] !== n) throw new Error('trozo inesperado');
+        return b;
+      };
+      const cabecera = await leer(0);
+      if (cabecera.length < iTotal + 2) throw new Error('respuesta no reconocida');
+      const datos = [];
+      for (let n = 1; n < cabecera[iTotal]; n++) datos.push(...(await leer(n)).slice(3, -1));
+      return {cabecera, datos};
+    }
+    async function paginas(version, bici = 0) {
+      const lista = [];
+      if (version >= 1) {
+        const {cabecera, datos} = await porTrozos((n) => consultas.paginas(version, n, bici), 4);
+        if (cabecera[3] !== bici) throw new Error('responde otra bici');
+        for (let i = 0; i + 3 < datos.length && lista.length < cabecera[5]; i += 4)
+          lista.push({tipo: datos[i], casillas: datos[i + 1], modo: datos[i + 2], visible: datos[i + 3]});
+      } else {
+        const b = await preguntar(consultas.paginas(version), VALOR);
+        for (const x of b.slice(2, -1)) lista.push({tipo: x >> 6, casillas: (x >> 2) & 15, modo: 0, visible: x & 3});
+      }
+      return numerar(lista);
+    }
+    // Códigos de los datos que enseña una página, en orden.
+    async function campos(version, p, bici = 0) {
+      if (version >= 1) return (await porTrozos((n) => consultas.campos(version, n, bici, p), 8)).datos.slice(0, p.casillas);
+      return [...(await preguntar(consultas.campos(version, 0, bici, p), VALOR)).slice(7, -1)];
+    }
     return {
+      paginas, campos,
       async abrir() { car.addEventListener('characteristicvaluechanged', recibir); await car.startNotifications(); },
       version: async (orden) => leerVersion(await preguntar(consultas.version(orden), VERSION_RESP)),
       funciones: async () => leerFunciones(await preguntar(consultas.version(FUNCIONES), VERSION_RESP)),
@@ -89,5 +137,5 @@
     };
   }
 
-  raiz.BrytonCanal = {SERVICIO, CANAL, ANUNCIO, BATERIA, FTP, FUNCIONES, FIN_ENTRENO, conSuma, sumaOk, consultas, leerVersion, leerBateria, leerFtp, leerFunciones, crearCanal};
+  raiz.BrytonCanal = {SERVICIO, CANAL, ANUNCIO, PAGINAS, CAMPOS, BATERIA, FTP, FUNCIONES, FIN_ENTRENO, conSuma, sumaOk, consultas, leerVersion, leerBateria, leerFtp, leerFunciones, crearCanal};
 })(typeof window === 'undefined' ? globalThis : window);

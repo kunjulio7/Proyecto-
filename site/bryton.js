@@ -29,6 +29,36 @@
     }
   }
 
+  // Páginas de datos de cada bici. Lo que falle queda apuntado y no corta el resto.
+  async function leerPaginas(canal) {
+    const vPag = await canal.version(B.PAGINAS), vCam = await canal.version(B.CAMPOS);
+    let leidas = 0, total = 0;
+    for (let bici = 0; bici < (vPag >= 1 ? 3 : 1); bici++) {
+      let lista;
+      try { lista = await canal.paginas(vPag, bici); }
+      catch (e) { traza('!', `bici ${bici + 1}: ${e.message}`); if (bici === 0) throw e; break; }
+      titulo(`Bici ${bici + 1}`);
+      for (const p of lista) {
+        total++;
+        let texto;
+        try { texto = (await canal.campos(vCam, p, bici)).join(', ') || 'vacía'; leidas++; }
+        catch (e) { texto = e.message; }
+        const li = document.createElement('li');
+        li.textContent = `${p.nombre}${p.visible === 0 ? ' (oculta)' : ''}: ${texto}`;
+        $('lista-paginas').append(li);
+        traza('=', `bici ${bici + 1} | ${p.nombre} | casillas ${p.casillas} | modo ${p.modo} | visible ${p.visible} | ${texto}`);
+        $('paginas').textContent = `${leidas} de ${total} leídas`;
+      }
+    }
+    return total > 0 && leidas === total;
+  }
+  function titulo(texto) {
+    const li = document.createElement('li');
+    li.className = 'bici';
+    li.textContent = texto;
+    $('lista-paginas').append(li);
+  }
+
   async function probar(todos) {
     lineas.length = 0;
     traza('·', todos ? 'buscando cualquier aparato' : 'buscando Bryton');
@@ -41,7 +71,8 @@
         optionalServices: [B.SERVICIO]
       });
       $('resultado').hidden = false;
-      for (const id of ['bateria', 'ftp', 'entrenos', 'nutricion']) $(id).textContent = '…';
+      for (const id of ['bateria', 'ftp', 'entrenos', 'nutricion', 'paginas']) $(id).textContent = '…';
+      $('lista-paginas').replaceChildren();
       $('nombre').textContent = ap.name || 'sin nombre';
       traza('·', `aparato: ${ap.name || 'sin nombre'}`);
       estado('Conectando…');
@@ -59,7 +90,11 @@
       await dato('entrenos', () => canal.version(B.FIN_ENTRENO), (v) => `responde (versión ${v})`);
       await dato('nutricion', () => canal.funciones(), (f) =>
         f.nutricion === null ? `el Bryton no lo indica (versión ${f.version})` : f.nutricion ? 'Sí, lo admite' : 'No lo admite');
-      if (bat !== null && ftp !== null) estado('Funciona: el panel puede hablar con tu Bryton.', 'pe-ok');
+      estado('Leyendo las páginas de datos. Puede tardar un minuto; no apagues la pantalla.');
+      let pag = false;
+      try { pag = await leerPaginas(canal); if (!pag && $('paginas').textContent === '…') $('paginas').textContent = 'ninguna'; }
+      catch (e) { $('paginas').textContent = e.message; traza('!', `paginas: ${e.message}`); }
+      if (bat !== null && ftp !== null && pag) estado('Leído todo. Copia el registro y pásamelo.', 'pe-ok');
       else estado('Ha conectado, pero falta algún dato. Copia el registro y pásamelo.', 'pe-warn');
     } catch (e) {
       traza('!', `${paso}: ${e.name} ${e.message}`);

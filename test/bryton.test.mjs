@@ -62,3 +62,42 @@ test('función de nutrición: la admite, no la admite o no lo indica', async () 
   assert.equal((await c.funciones()).nutricion, true);
   assert.deepEqual(f.enviados[0], [47, 4, 51]);
 });
+
+// Bryton con páginas en trozos (versión 1): 3 páginas en la bici 0 y ninguna bici más.
+function conPaginas() {
+  const lista = [0, 6, 0, 1, 0, 2, 1, 0, 1, 3, 0, 1];
+  const campos = {'0,0': [10, 11, 12, 13, 14, 15], '0,1': [200, 21], '1,0': [30, 31, 32]};
+  const enviados = []; let oir;
+  const emitir = (b) => oir({target: {value: new DataView(B.conSuma(b).buffer)}});
+  return {enviados, addEventListener: (_, f) => { oir = f; }, startNotifications: async () => {},
+    writeValueWithResponse: async (b) => {
+      enviados.push([...b]);
+      if (b.length === 2 || b[1] !== 2) return;
+      const [orden, , n, bici, tipo, numero, casillas, modo] = b;
+      if (bici !== 0) return;
+      if (orden === 21) emitir(n === 0 ? [21, 1, 0, 0, 3, 3] : [21, 1, n, ...lista.slice((n - 1) * 8, n * 8)]);
+      if (orden === 22) emitir(n === 0 ? [22, 1, 0, 0, tipo, numero, casillas, modo, 2, 2, 12] : [22, 1, n, ...campos[`${tipo},${numero}`], 0, 0]);
+    }};
+}
+
+test('páginas de datos: junta los trozos, numera y lee los campos sin cambiar nada', async () => {
+  const f = conPaginas();
+  const c = B.crearCanal(f, undefined, 20);
+  await c.abrir();
+  const p = await c.paginas(1, 0);
+  assert.deepEqual(p.map((x) => [x.nombre, x.casillas, x.modo, x.visible]), [['Página 1', 6, 0, 1], ['Página 2', 2, 1, 0], ['Vuelta 1', 3, 0, 1]]);
+  assert.deepEqual(await c.campos(1, p[0], 0), [10, 11, 12, 13, 14, 15]);
+  assert.deepEqual(await c.campos(1, p[1], 0), [200, 21]);
+  assert.deepEqual(await c.campos(1, p[2], 0), [30, 31, 32]);
+  await assert.rejects(c.paginas(1, 1), /sin respuesta/);
+  for (const b of f.enviados) if (b.length > 2) assert.equal(b[1], 2);
+});
+
+test('páginas de datos en el formato antiguo', async () => {
+  const f = falso({'21,2': [21, 1, (6 << 2) | 1, (1 << 6) | (3 << 2)], '22,2': [22, 1, 0, 0, 6, 2, 8, 1, 2, 3, 4, 5, 6]});
+  const c = B.crearCanal(f, undefined, 20);
+  await c.abrir();
+  const p = await c.paginas(0);
+  assert.deepEqual(p.map((x) => [x.nombre, x.casillas, x.visible]), [['Página 1', 6, 1], ['Vuelta 1', 3, 0]]);
+  assert.deepEqual(await c.campos(0, p[0]), [1, 2, 3, 4, 5, 6]);
+});
