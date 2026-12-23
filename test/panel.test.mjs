@@ -444,3 +444,16 @@ test('plan hasta junio: descargas fijas, escalera por tipo, carreras por etapas 
   assert.match(P.textoSesion('simulacro', 5.5, 0, '2027-04-24', 'carga', 325), /ensaya el bajón/);
   assert.doesNotMatch(P.textoSesion('fondo', 6.5, 0, '2027-04-03', 'carga', 325, 40), /bajón/);
 });
+
+test('plan: una Z2 cumplida en duración y dentro del rango cuenta como hecha aunque dé menos TSS', () => {
+  const d = panel('2026-12-16T12:00:00', {...base, actividades: historial(), calendario: cal2027});
+  const P = d.__ctx.window.pe;
+  const z2 = {tipo: 'z2', h: 2, tss: 92};
+  const bici = (h, np) => ({deporte: 'Ride', horas: h, np});
+  // 23-dic: 1 h 58 a 192 W de normalizada (FTP 325) más pesas: hecha.
+  assert.equal(P.suaveCumplida(z2, [bici(1.97, 192), {deporte: 'WeightTraining', horas: 0.5}], 325), true);
+  assert.equal(P.suaveCumplida(z2, [bici(1.5, 200)], 325), false); // corta
+  assert.equal(P.suaveCumplida(z2, [bici(2, 150)], 325), false); // por debajo del rango
+  assert.equal(P.suaveCumplida({tipo: 'ss', h: 2, tss: 128}, [bici(2, 200)], 325), false); // calidad: manda el TSS
+  assert.equal(P.npPrevista(2, 92, 325), 220);
+});

@@ -10,6 +10,23 @@
   const DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
   const r4 = (h) => Math.round(h * 4) / 4;
   const tssDe = (h, iF) => Math.round(h * iF * iF * 100);
+  // Sesiones suaves (recuperación, Z2, fondos): el rango de vatios es de potencia
+  // normalizada y el TSS previsto se calcula con un IF fijo, así que ir en la parte baja
+  // del rango da menos TSS sin estar mal hecho. Cuentan como hechas si se cumple la
+  // duración en bici (85 %) y la normalizada no se sale del rango por abajo.
+  const SUAVES = new Set(['recup', 'z2', 'fondo', 'medio']);
+  P.npPrevista = (h, tss, ftp) => (h > 0 && tss > 0 && ftp ? Math.round(ftp * Math.sqrt(tss / (h * 100))) : null);
+  P.suaveCumplida = (d, acts, ftp) => {
+    const z = TIPOS[d.tipo]?.z;
+    if (!SUAVES.has(d.tipo) || !z || !d.h) return false;
+    const bici = (acts || []).filter((a) => /Ride$/.test(a.deporte || ''));
+    const h = bici.reduce((x, a) => x + (+a.horas || 0), 0);
+    if (h < d.h * 0.85) return false;
+    const conNp = bici.filter((a) => +a.np > 0 && +a.horas > 0);
+    if (!conNp.length || !ftp) return true;
+    const np = conNp.reduce((x, a) => x + a.np * a.horas, 0) / conNp.reduce((x, a) => x + +a.horas, 0);
+    return np >= z[0] * ftp / 100 * 0.97;
+  };
 
   // Tipos de sesión: intensidad media (IF) y zona de vatios en % del FTP.
   const TIPOS = {
@@ -406,12 +423,14 @@
         const A2 = construir({lunes: lunes0, fase: s0.fase, tipo: s0.tipo, target: objetivoResto + hecho, dispo: dispoPlan, carreras: s0.cerca, durCarrera, diasCarrera, dias: [desde, 6], fijos, ajustes, niveles: s0.niveles, bloque: s0.bloque, bProxima: s0.bProxima});
         if (Math.abs(objetivoResto - previstoResto) > Math.max(25, previstoResto * 0.1)) ajuste = {previsto: Math.round(previstoResto), nuevo: Math.round(objetivoResto), sesiones: A2};
       }
+      const ftpPlan = Number(dash.data('zonas')?.data?.[0]?.ftp) || null;
       const dias = s0.sesiones.map((d) => {
         const r = real.get(d.fecha) || null, aj = ajuste?.sesiones[d.i];
         let estado = null;
         if (d.fecha < hoy || (d.fecha === hoy && r)) {
           if (!d.tss) estado = r && r.tss > 20 ? 'extra' : 'descanso';
           else if (!r) estado = 'no';
+          else if (P.suaveCumplida(d, r.acts, ftpPlan)) estado = r.tss >= d.tss * 1.3 ? 'mas' : 'hecho';
           else estado = r.tss >= d.tss * 1.3 ? 'mas' : r.tss >= d.tss * 0.8 ? 'hecho' : r.tss >= d.tss * 0.4 ? 'medias' : 'poco';
         }
         const nuevo = aj && d.fecha >= hoy && !estado && (aj.tipo !== d.tipo || Math.abs(aj.h - d.h) >= 0.25) ? {tipo: aj.tipo, h: aj.h, tss: aj.tss} : null;
@@ -451,6 +470,8 @@
   const plan = () => { const p = dash.data('plan'); return p.status === 'ok' ? p.data : null; };
   const fH = (h) => { const m = Math.round(h * 60); return m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ' ' + String(m % 60).padStart(2, '0') : ''}` : `${m} min`; };
   const ftpHoy = () => Number(dash.data('zonas').data?.[0]?.ftp) || null;
+  const SUAVES_TXT = new Set(['recup', 'z2', 'fondo', 'medio']);
+  const cargaTxt = (tipo, h, tss) => { const np = SUAVES_TXT.has(tipo) && P.npPrevista(h, tss, ftpHoy()); return np ? `~${tss} TSS (a unos ${np} W de normalizada)` : `${tss} TSS`; };
   const vatios = (tipo) => { const z = TIPOS[tipo]?.z, f = ftpHoy(); return z && f ? (z[0] ? `${Math.round(z[0] * f / 100)}–${Math.round(z[1] * f / 100)} W` : `< ${Math.round(z[1] * f / 100)} W`) : null; };
   const nSemana = (p, lunes) => P.difDias(p.semanas[0].lunes, lunes) / 7 + 1;
   const vacio = (el, msg) => el.replaceChildren(P.nodo('div', 'pe-empty', msg));
@@ -470,7 +491,7 @@
       bloques.push(P.nodo('p', 'pe-s', 'Lo que hiciste:'), ul);
     }
     P.ficha({titulo: d.carrera ? d.carrera.nombre : t.n, sub: `${d.dia} ${P.fFecha(P.parse(d.fecha))} · Fase ${s.fase.toLowerCase()} · ${tipoSemana(s).toLowerCase()}`,
-      datos: [['Qué hacer', P.textoSesion(d.tipo, d.h, s.niveles?.[d.tipo] ?? s.nivel, d.fecha, s.tipo, ftpHoy(), s.bloque)], ['Duración', d.h ? fH(d.h) : null], ['Vatios', vatios(d.tipo)], ['Carga prevista', d.tss ? `${d.tss} TSS` : null],
+      datos: [['Qué hacer', P.textoSesion(d.tipo, d.h, s.niveles?.[d.tipo] ?? s.nivel, d.fecha, s.tipo, ftpHoy(), s.bloque)], ['Duración', d.h ? fH(d.h) : null], ['Vatios (normalizada)', vatios(d.tipo)], ['Carga prevista', d.tss ? cargaTxt(d.tipo, d.h, d.tss) : null],
         ['Reajustado', d.nuevo ? `${TIPOS[d.nuevo.tipo].n} · ${fH(d.nuevo.h)} · ${d.nuevo.tss} TSS` : null],
         ['Ajuste', d.ajustado ? 'Cambiado en tu revisión semanal' : null], ['Hecho', d.real ? `${fH(d.real.h)} · ${d.real.tss} TSS` : null], ['Estado', d.estado ? ESTADO[d.estado][0] : null]], bloques});
   };
@@ -741,9 +762,11 @@
       const tit = P.nodo('h2', 'pe-h1 pe-hoy-t', d.carrera ? d.carrera.nombre : t.n);
       if (CUMPLIDO.has(d.estado)) { tit.append(' ', tick()); tit.style.display = 'flex'; tit.style.alignItems = 'center'; tit.style.gap = '8px'; }
       caja.append(tit);
-      const linea = [h ? fH(h) : null, tss ? `${tss} TSS` : null, tipo !== 'carrera' ? vatios(tipo) : null].filter(Boolean).join(' · ');
+      const linea = [h ? fH(h) : null, tss ? `${SUAVES_TXT.has(tipo) ? '~' : ''}${tss} TSS` : null, tipo !== 'carrera' && vatios(tipo) ? `${vatios(tipo)} NP` : null].filter(Boolean).join(' · ');
       if (linea) caja.append(P.nodo('p', 'pe-hoy-l', linea));
       caja.append(P.nodo('p', 'pe-s', P.textoSesion(tipo, h, s?.niveles?.[tipo] ?? s?.nivel, d.fecha, s?.tipo, ftpHoy(), s?.bloque)));
+      const np = SUAVES_TXT.has(tipo) && P.npPrevista(h, tss, ftpHoy());
+      if (np && !d.real) caja.append(P.nodo('p', 'pe-s', `Los ${tss} TSS salen a unos ${np} W de normalizada. En la parte baja del rango salen menos y la sesión cuenta como hecha igual.`));
       if (d.ajustado) caja.append(P.nodo('p', 'pe-s pe-plan-aj', 'Ajustado en tu revisión semanal'));
       else if (d.nuevo) caja.append(P.nodo('p', 'pe-s pe-plan-aj', 'Reajustado según lo que llevas de semana'));
       if (d.real) {
