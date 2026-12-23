@@ -11,7 +11,8 @@ const ZONA = 'Europe/Madrid';
 const diaEn = (ms, zona = ZONA) => new Intl.DateTimeFormat('en-CA', {timeZone: zona, year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date(ms));
 
 // datasets: los mismos que van cifrados al panel, con las actividades ya en filas.
-export function sesionesWidget(datasets, ahora = Date.now()) {
+// Ejecuta el plan del panel tal cual y devuelve sus utilidades (P), el plan (p) y el FTP.
+function planDe(datasets, ahora) {
   const RealDate = Date;
   class FakeDate extends RealDate {
     constructor(...a) { super(...(a.length ? a : [ahora])); }
@@ -41,9 +42,12 @@ export function sesionesWidget(datasets, ahora = Date.now()) {
     }
   };
   for (const f of ['panel-setup.js', 'panel-entreno.js', 'panel-plan.js']) vm.runInContext(leer(f), ctx);
-  const P = ctx.window.pe, p = ctx.dash.data('plan').data;
+  return {P: ctx.window.pe, p: ctx.dash.data('plan').data, ftp: Number(D.zonas?.[0]?.ftp) || null};
+}
+
+export function sesionesWidget(datasets, ahora = Date.now()) {
+  const {P, p, ftp} = planDe(datasets, ahora);
   if (!p) return [];
-  const ftp = Number(D.zonas?.[0]?.ftp) || null;
   const hoy = diaEn(ahora), dias = new Set([hoy, P.addDias(hoy, 1)]);
   const out = [];
   for (const s of p.semanas) {
@@ -62,4 +66,20 @@ export function sesionesWidget(datasets, ahora = Date.now()) {
     }
   }
   return out.sort((a, b) => a.fecha.localeCompare(b.fecha)).slice(0, 2);
+}
+
+// La semana en curso (lunes a domingo) para el gráfico del widget: lo previsto cada día
+// (ya reajustado, como en el panel) y lo hecho. Solo horas, TSS y si se cumplió: nada de
+// nombres, lugares, pulso ni actividades.
+export function semanaWidget(datasets, ahora = Date.now()) {
+  const {p} = planDe(datasets, ahora);
+  if (!p) return [];
+  const r1 = (x) => Math.round(x * 100) / 100;
+  return p.semana.dias.map((d) => {
+    const nuevo = d.nuevo && !d.real;
+    return {
+      fecha: d.fecha, tipo: nuevo ? d.nuevo.tipo : d.tipo, h: r1((nuevo ? d.nuevo.h : d.h) || 0), tss: (nuevo ? d.nuevo.tss : d.tss) || 0,
+      hecho: d.real ? {h: r1(d.real.h || 0), tss: Math.round(d.real.tss || 0)} : null, estado: d.estado || null
+    };
+  });
 }

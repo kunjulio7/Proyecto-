@@ -1,7 +1,7 @@
 // Sesiones que se publican para el widget de iPhone: las mismas que da el plan del panel.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {sesionesWidget} from '../scripts/plan-widget.mjs';
+import {sesionesWidget, semanaWidget} from '../scripts/plan-widget.mjs';
 
 const historial = () => {
   const acts = [];
@@ -31,4 +31,17 @@ test('widget: hoy y mañana como en el panel, sin nada privado', () => {
   const c = sesionesWidget(D, Date.parse('2027-02-20T08:00:00Z'));
   assert.equal(c[1].nombre, 'Castellón Gravel Race');
   assert.ok(!JSON.stringify(sesionesWidget(D, Date.parse('2027-02-10T08:00:00Z'))).includes('Castellón'));
+});
+
+test('widget: la semana con lo previsto y lo hecho, sin nada privado', () => {
+  const acts = [...D.actividades, {id: 'x1', fecha: '2026-12-22T09:00:00', nombre: 'Salida secreta', deporte: 'Ride', km: 60, desnivel_m: 800, horas: 2, np: 260, esfuerzo: 120}];
+  const s = semanaWidget({...D, actividades: acts}, Date.parse('2026-12-23T06:00:00Z'));
+  assert.equal(s.length, 7);
+  assert.equal(s[0].fecha, '2026-12-21');
+  assert.equal(s[6].fecha, '2026-12-27');
+  assert.ok(s[1].hecho && s[1].hecho.h === 2 && s[1].hecho.tss > 0);
+  assert.equal(s[3].hecho, null);
+  assert.ok(s.every((d) => d.tss >= 0 && typeof d.h === 'number'));
+  assert.deepEqual(Object.keys(s[1]).sort(), ['estado', 'fecha', 'h', 'hecho', 'tipo', 'tss']);
+  assert.ok(!JSON.stringify(s).includes('secreta'));
 });

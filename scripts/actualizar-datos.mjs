@@ -26,7 +26,7 @@ import {leerCalendario, leerFtp, conFtpStrava, leerSemana, leerAjustes, leerRevi
 import {marcarDuplicadas} from './duplicadas.mjs';
 import {climaCarrera} from './clima.mjs';
 import {leerIntervals} from './intervals.mjs';
-import {sesionesWidget} from './plan-widget.mjs';
+import {sesionesWidget, semanaWidget} from './plan-widget.mjs';
 
 const salida = process.argv[2] || 'dist';
 const CACHE_FILE = process.env.CACHE_FILE || '.cache/strava.enc.json';
@@ -383,9 +383,13 @@ writeFileSync(join(salida, 'data.enc.json'), JSON.stringify(sobre) + '\n');
 // Widget de iPhone «Entreno de hoy»: el widget no puede descifrar, así que se publica
 // sin cifrar el FTP actual y la sesión de hoy y de mañana tal como la da el plan del
 // panel (fecha, tipo, nombre, duración, carga, qué hacer y vatios), para que el widget
-// diga lo mismo que el panel. Nada más va aquí.
+// diga lo mismo que el panel.
 let sesiones = [];
 try { sesiones = sesionesWidget({...datos.datasets, actividades: actividades.filter((a) => !a.dup)}); } catch (e) { console.log(`Sesiones del widget: no se pudieron calcular (${e.message}).`); }
-writeFileSync(join(salida, 'widget.json'), JSON.stringify({ftp, sesiones}) + '\n');
-console.log(`Sesiones del widget: ${sesiones.length}.`);
+// La semana en curso para el gráfico del widget: por día, horas y TSS previstos y hechos
+// (decidido por Julio el 2026-12-23). Sin nombres, lugares ni pulso.
+let semana = [];
+try { semana = semanaWidget({...datos.datasets, actividades: actividades.filter((a) => !a.dup)}); } catch (e) { console.log(`Semana del widget: no se pudo calcular (${e.message}).`); }
+writeFileSync(join(salida, 'widget.json'), JSON.stringify({ftp, sesiones, semana}) + '\n');
+console.log(`Sesiones del widget: ${sesiones.length}. Días de la semana: ${semana.length}.`);
 console.log(`Datos publicados y cifrados (${Math.round(Buffer.byteLength(sobre.data) / 1024)} KB). Peticiones a Strava: ${uso.llamadas}.`);
