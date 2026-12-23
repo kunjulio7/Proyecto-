@@ -49,3 +49,16 @@ test('sin respuesta o con la suma mal: avisa y permite seguir', async () => {
   await assert.rejects(p, /sin respuesta/);
   assert.equal(await c.bateria(1), '50 %');
 });
+
+test('función de nutrición: la admite, no la admite o no lo indica', async () => {
+  const resp = (version, extra) => B.conSuma([47, 5, version, 0, 0, 255, 255, 255, 255, extra, 0, 0, 0]);
+  assert.deepEqual(B.leerFunciones(resp(7, 3)), {version: 7, nutricion: true});
+  assert.deepEqual(B.leerFunciones(resp(7, 1)), {version: 7, nutricion: false});
+  assert.deepEqual(B.leerFunciones(resp(6, 3)), {version: 6, nutricion: null});
+  assert.deepEqual(B.leerFunciones(B.conSuma([47, 5, 7, 0])), {version: 7, nutricion: null});
+  const f = falso({'47,4': [47, 5, 7, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0]});
+  const c = B.crearCanal(f, undefined, 50);
+  await c.abrir();
+  assert.equal((await c.funciones()).nutricion, true);
+  assert.deepEqual(f.enviados[0], [47, 4, 51]);
+});

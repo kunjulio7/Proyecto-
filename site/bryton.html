@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="panel.css">
 <style>
 [hidden]{display:none!important}
-dl{display:grid;grid-template-columns:auto 1fr;gap:10px 18px;margin:0;font-size:16px}
+dl{display:grid;grid-template-columns:minmax(0,auto) 1fr;gap:10px 18px;margin:0;font-size:16px}
 dt{color:var(--muted)}dd{margin:0;font-weight:600;overflow-wrap:anywhere}
 #registro{font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 14px}
 .enlace{background:none;border:0;padding:12px 0;font:inherit;font-size:14px;color:var(--accent-text);text-decoration:underline;cursor:pointer}
@@ -22,7 +22,7 @@ dt{color:var(--muted)}dd{margin:0;font-weight:600;overflow-wrap:anywhere}
 <main id="dash-root">
   <section class="pe-gate">
     <h1 class="pe-title">Prueba con el Bryton</h1>
-    <p class="pe-lede">Lee la batería y el FTP de tu Bryton por Bluetooth. No cambia nada en él.</p>
+    <p class="pe-lede">Lee por Bluetooth la batería, el FTP y si admite el entreno inteligente, que lleva las reglas de comida por kJ. No cambia nada en él.</p>
     <ol>
       <li>Enciende el Bryton y tenlo cerca.</li>
       <li>Cierra del todo la app Bryton Active, para que suelte la conexión.</li>
@@ -37,6 +37,7 @@ dt{color:var(--muted)}dd{margin:0;font-weight:600;overflow-wrap:anywhere}
       <dt>Batería</dt><dd id="bateria"></dd>
       <dt>FTP</dt><dd id="ftp"></dd>
       <dt>Aviso de entrenos</dt><dd id="entrenos"></dd>
+      <dt>Entreno inteligente (comida por kJ)</dt><dd id="nutricion"></dd>
     </dl>
     <div id="bloque-registro" hidden>
       <p class="pe-msg">Registro</p>
@@ -45,7 +46,7 @@ dt{color:var(--muted)}dd{margin:0;font-weight:600;overflow-wrap:anywhere}
     </div>
   </section>
 </main>
-<script src="bryton-canal.js"></script>
-<script src="bryton.js"></script>
+<script src="bryton-canal.js?v=2"></script>
+<script src="bryton.js?v=2"></script>
 </body>
 </html>

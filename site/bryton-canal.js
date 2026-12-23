@@ -6,7 +6,7 @@
   const SERVICIO = '50b85566-c2de-a994-094d-340090726877';
   const CANAL = '50b81188-c2de-a994-094d-340090726877';
   const ANUNCIO = 0x2014;
-  const BATERIA = 24, FTP = 33, FIN_ENTRENO = 70;
+  const BATERIA = 24, FTP = 33, FUNCIONES = 47, FIN_ENTRENO = 70;
   const VALOR = 1, CONSULTA = 2, VERSION = 4, VERSION_RESP = 5, OK = 10;
 
   const suma = (b) => b.reduce((s, x) => s + x, 0) % 256;
@@ -39,6 +39,15 @@
   }
 
   function leerFtp(b) { return b.length >= 6 && b[2] === 0 ? u16(b, 3) : null; }
+
+  // La respuesta de versión de la orden 47 trae, desde la versión 7, las funciones que admite el
+  // aparato: 32 bits en el byte 5 y otros 32 en el 9. El bit 1 del segundo grupo es el entreno
+  // inteligente, que es el que lleva las reglas de nutrición.
+  function leerFunciones(b) {
+    const version = leerVersion(b);
+    if (version === null) return null;
+    return {version, nutricion: version >= 7 && b.length >= 13 ? (b[9] & 2) !== 0 : null};
+  }
 
   // `car` es la característica Bluetooth; `traza(sentido, texto)` recibe cada mensaje.
   function crearCanal(car, traza = () => {}, espera = 6000) {
@@ -74,10 +83,11 @@
     return {
       async abrir() { car.addEventListener('characteristicvaluechanged', recibir); await car.startNotifications(); },
       version: async (orden) => leerVersion(await preguntar(consultas.version(orden), VERSION_RESP)),
+      funciones: async () => leerFunciones(await preguntar(consultas.version(FUNCIONES), VERSION_RESP)),
       bateria: async (version) => leerBateria(await preguntar(consultas.bateria(), VALOR), version),
       ftp: async () => leerFtp(await preguntar(consultas.ftp(), VALOR))
     };
   }
 
-  raiz.BrytonCanal = {SERVICIO, CANAL, ANUNCIO, BATERIA, FTP, FIN_ENTRENO, conSuma, sumaOk, consultas, leerVersion, leerBateria, leerFtp, crearCanal};
+  raiz.BrytonCanal = {SERVICIO, CANAL, ANUNCIO, BATERIA, FTP, FUNCIONES, FIN_ENTRENO, conSuma, sumaOk, consultas, leerVersion, leerBateria, leerFtp, leerFunciones, crearCanal};
 })(typeof window === 'undefined' ? globalThis : window);

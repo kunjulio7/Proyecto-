@@ -41,7 +41,7 @@
         optionalServices: [B.SERVICIO]
       });
       $('resultado').hidden = false;
-      for (const id of ['bateria', 'ftp', 'entrenos']) $(id).textContent = '…';
+      for (const id of ['bateria', 'ftp', 'entrenos', 'nutricion']) $(id).textContent = '…';
       $('nombre').textContent = ap.name || 'sin nombre';
       traza('·', `aparato: ${ap.name || 'sin nombre'}`);
       estado('Conectando…');
@@ -57,6 +57,8 @@
       const bat = await dato('bateria', () => canal.bateria(vBat ?? 0), (v) => v);
       const ftp = await dato('ftp', () => canal.ftp(), (v) => `${v} W`);
       await dato('entrenos', () => canal.version(B.FIN_ENTRENO), (v) => `responde (versión ${v})`);
+      await dato('nutricion', () => canal.funciones(), (f) =>
+        f.nutricion === null ? `el Bryton no lo indica (versión ${f.version})` : f.nutricion ? 'Sí, lo admite' : 'No lo admite');
       if (bat !== null && ftp !== null) estado('Funciona: el panel puede hablar con tu Bryton.', 'pe-ok');
       else estado('Ha conectado, pero falta algún dato. Copia el registro y pásamelo.', 'pe-warn');
     } catch (e) {
