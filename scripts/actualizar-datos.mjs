@@ -388,8 +388,8 @@ let sesiones = [];
 try { sesiones = sesionesWidget({...datos.datasets, actividades: actividades.filter((a) => !a.dup)}); } catch (e) { console.log(`Sesiones del widget: no se pudieron calcular (${e.message}).`); }
 // La semana en curso para el gráfico del widget: por día, horas y TSS previstos y hechos
 // (decidido por Julio el 2026-12-23). Sin nombres, lugares ni pulso.
-let semana = [];
-try { semana = semanaWidget({...datos.datasets, actividades: actividades.filter((a) => !a.dup)}); } catch (e) { console.log(`Semana del widget: no se pudo calcular (${e.message}).`); }
-writeFileSync(join(salida, 'widget.json'), JSON.stringify({ftp, sesiones, semana}) + '\n');
-console.log(`Sesiones del widget: ${sesiones.length}. Días de la semana: ${semana.length}.`);
+let semanaW = [];
+try { semanaW = semanaWidget({...datos.datasets, actividades: actividades.filter((a) => !a.dup)}); } catch (e) { console.log(`Semana del widget: no se pudo calcular (${e.message}).`); }
+writeFileSync(join(salida, 'widget.json'), JSON.stringify({ftp, sesiones, semana: semanaW}) + '\n');
+console.log(`Sesiones del widget: ${sesiones.length}. Días de la semana: ${semanaW.length}.`);
 console.log(`Datos publicados y cifrados (${Math.round(Buffer.byteLength(sobre.data) / 1024)} KB). Peticiones a Strava: ${uso.llamadas}.`);
