@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Prueba con el Bryton</title>
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="panel.css">
+<style>
+[hidden]{display:none!important}
+dl{display:grid;grid-template-columns:auto 1fr;gap:10px 18px;margin:0;font-size:16px}
+dt{color:var(--muted)}dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+#registro{font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 14px}
+.enlace{background:none;border:0;padding:12px 0;font:inherit;font-size:14px;color:var(--accent-text);text-decoration:underline;cursor:pointer}
+.pe-gate>*{max-width:440px;width:100%}
+</style>
+</head>
+<body>
+<main id="dash-root">
+  <section class="pe-gate">
+    <h1 class="pe-title">Prueba con el Bryton</h1>
+    <p class="pe-lede">Lee la batería y el FTP de tu Bryton por Bluetooth. No cambia nada en él.</p>
+    <ol>
+      <li>Enciende el Bryton y tenlo cerca.</li>
+      <li>Cierra del todo la app Bryton Active, para que suelte la conexión.</li>
+      <li>Pulsa Conectar y elige tu Bryton.</li>
+    </ol>
+    <p id="sin-bluetooth" class="pe-msg pe-bad" hidden>Este navegador no puede usar Bluetooth. En iPhone, abre esta misma dirección con la app Bluefy; en Android o en un ordenador, con Chrome.</p>
+    <p><button class="pe-btn" type="button" id="conectar">Conectar</button></p>
+    <p><button class="enlace" type="button" id="todos">No aparece: buscar todos los aparatos</button></p>
+    <p id="estado" class="pe-msg" role="status"></p>
+    <dl id="resultado" hidden>
+      <dt>Aparato</dt><dd id="nombre"></dd>
+      <dt>Batería</dt><dd id="bateria"></dd>
+      <dt>FTP</dt><dd id="ftp"></dd>
+      <dt>Aviso de entrenos</dt><dd id="entrenos"></dd>
+    </dl>
+    <div id="bloque-registro" hidden>
+      <p class="pe-msg">Registro</p>
+      <pre id="registro"></pre>
+      <button class="pe-btn" type="button" id="copiar">Copiar registro</button>
+    </div>
+  </section>
+</main>
+<script src="bryton-canal.js"></script>
+<script src="bryton.js"></script>
+</body>
+</html>
