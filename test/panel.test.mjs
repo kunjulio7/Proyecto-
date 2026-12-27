@@ -382,7 +382,13 @@ test('plan: fondos hacia la Gigante (comida, duración mínima, trabajo dentro y
   const P = d.__ctx.window.pe, p = d.data('plan').data;
   assert.deepEqual(['2027-01-31', '2027-02-10', '2027-03-01'].map(P.hidratosDe), ['65–70', '70–80', '80–90']);
   assert.deepEqual(['2027-01-09', '2027-02-06', '2027-03-06', '2027-04-03', '2027-05-08'].map(P.fondoMinimo), [5, 5.5, 6, 6.5, 7]);
-  assert.match(P.textoSesion('fondo', 5.5, 7, '2027-03-06', 'carga'), /^Z2 y, en la 3ª–4ª hora, 2 × 15 min al 88–94 %.*80–90 g de hidratos/);
+  assert.match(P.textoSesion('fondo', 5.5, 7, '2027-03-06', 'carga'), /^Subidas al 72–75 % del FTP desde la primera hasta la última, también en la última hora y media\. Llanos y bajadas en Z2\. En la 3ª–4ª hora, 2 × 15 min al 88–94 %.*80–90 g de hidratos/);
+  // Todos los fondos: subidas al 72–75 % hasta el final; sin bloques, nada de tempo ni SS en la 1ª mitad; paradas solo con 6 h o más.
+  const f5 = P.textoSesion('fondo', 5, 0, '2027-01-09', 'carga', 325);
+  assert.match(f5, /^Subidas al 72–75 % del FTP \(≈ 234–244 W\) desde la primera hasta la última, también en la última hora y media, sin tempo ni sweet spot en la primera mitad\. Llanos y bajadas en Z2\. Objetivo 65–70 g/);
+  assert.doesNotMatch(f5, /Paradas/);
+  assert.match(P.textoSesion('fondo', 6, 0, '2027-05-15', 'carga', 325), /primera mitad\. Llanos y bajadas en Z2\. Paradas cortas: 10 min en total como mucho\./);
+  assert.equal(P.iFSesion('fondo', '2027-01-09', 'carga', 0, 5), 0.7);
   assert.match(P.textoSesion('fondo', 6.5, 9, '2027-04-03', 'carga'), /2 × 20 min al 90–95 %/);
   assert.doesNotMatch(P.textoSesion('fondo', 5, 9, '2027-03-20', 'descarga'), /2 × 15/);
   assert.match(P.textoSesion('medio', 3, 7, '2027-03-07', 'carga'), /3 bloques de 6 × 30\/30/);
