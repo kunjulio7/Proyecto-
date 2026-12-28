@@ -117,6 +117,53 @@
     if (store.get() && !cfg.token) compartirToken();
     vista();
   });
+  // «Hidratos de tu última salida», a la vista en Hoy: la salida en bici de 1,5 h o más
+  // de los últimos 3 días, con una casilla y un botón. Guarda lo mismo que el formulario.
+  const recienGuardado = new Map();
+  P.cajaHidratos = () => {
+    const hoy = window.dash.hoyLocal(), desde = P.addDias(hoy, -2);
+    const a = (window.dash.data('todas')?.data || []).filter((x) => /Ride$/.test(x.deporte || '') && x.horas >= 1.5 && x.fecha.slice(0, 10) >= desde && x.fecha.slice(0, 10) <= hoy)
+      .sort((x, y) => y.fecha.localeCompare(x.fecha))[0];
+    if (!a) return null;
+    const dia = a.fecha.slice(0, 10);
+    const n = (window.dash.data('sensaciones')?.data || []).find((s) => s.id === a.id) || {};
+    const g = recienGuardado.get(dia) ?? n.hc_g ?? (n.hc_gh ? Math.round(n.hc_gh * a.horas) : null);
+    const box = P.nodo('form', 'pe-hc');
+    box.append(P.nodo('p', 'pe-eyebrow', 'Hidratos de tu última salida'));
+    box.append(P.nodo('p', 'pe-s', `${a.nombre} · ${String(Math.round(a.horas * 10) / 10).replace('.', ',')} h${g ? ` · apuntado: ${g} g (${Math.round(g / a.horas)} g/h)` : ''}`));
+    const fila = P.nodo('div', 'pe-hc-fila');
+    const inp = document.createElement('input');
+    Object.assign(inp, {type: 'number', inputMode: 'numeric', min: 20, max: 3000, step: 5, placeholder: 'gramos, p. ej. 300', required: true});
+    inp.setAttribute('aria-label', 'Gramos de hidratos de la salida');
+    const btn = P.nodo('button', 'pe-btn', g ? 'Cambiar' : 'Guardar');
+    btn.type = 'submit';
+    fila.append(inp, btn);
+    const m = P.nodo('p', 'pe-s pe-msg', '');
+    m.setAttribute('role', 'status');
+    box.append(fila, m);
+    box.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const v = Number(inp.value);
+      if (!(v >= 20 && v <= 3000)) { m.textContent = 'Pon los gramos totales de la salida, entre 20 y 3000.'; return; }
+      if (!cfg || !cfg.pub || !cfg.repo) { m.textContent = 'Todavía no se puede guardar desde aquí: recarga el panel.'; return; }
+      if (!store.get()) {
+        m.textContent = 'Falta el token de GitHub en este navegador. Pégalo una vez en «Anotar cómo estás».';
+        caja.open = true; caja.scrollIntoView({behavior: 'smooth', block: 'center'}); return;
+      }
+      btn.disabled = true; m.textContent = 'Guardando…';
+      try {
+        const texto = P.textoSens({dia, hc: v});
+        await guardarEnGithub(cfg.repo, store.get(), await cifrarSens(cfg.pub, texto));
+        if (cfg.pub_claude) { try { await guardarHcClaude(cfg.repo, store.get(), await cifrarSens(cfg.pub_claude, texto)); } catch { /* la nota ya está guardada */ } }
+        recienGuardado.set(dia, v);
+        m.textContent = `Guardado: ${v} g, unos ${Math.round(v / a.horas)} g/h. En unos minutos sale en el panel.`;
+        inp.value = ''; btn.textContent = 'Cambiar';
+      } catch (err) {
+        m.textContent = err.message === 'token' ? 'GitHub no acepta el token (¿caducado?). Cámbialo en «Anotar cómo estás».' : 'No se pudo guardar. Revisa la conexión y vuelve a intentarlo.';
+      } finally { btn.disabled = false; }
+    });
+    return box;
+  };
   $('sens-token').addEventListener('submit', async (e) => {
     e.preventDefault();
     const t = $('sens-token-v').value.trim();

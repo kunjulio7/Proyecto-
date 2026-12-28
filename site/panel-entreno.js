@@ -248,6 +248,22 @@
   //          objetivo 80–90 g/h.
   const GIGANTE = {techo: [215, 225], hc: [80, 90]};
   P.GIGANTE = GIGANTE;
+  // Objetivo de hidratos de cada época (g/h): 65–70 hasta enero, 70–80 en febrero y
+  // 80–90 desde marzo, como la Gigante.
+  P.hcObjetivo = (f) => (f < '2027-02-01' ? [65, 70] : f < '2027-03-01' ? [70, 80] : [80, 90]);
+  // Comida de cada salida con hidratos anotados (Strava o el panel), últimos 6 meses.
+  dash.calc('hidratos', {
+    inputs: ['todas', 'sensaciones'],
+    fn: (todas, S) => {
+      const notas = new Map((Array.isArray(S) ? S : []).filter((s) => s.hc_g || s.hc_gh).map((s) => [s.id, s]));
+      const desde = addDias(dash.hoyLocal(), -183);
+      const filas = todas.filter((a) => notas.has(a.id) && a.horas > 0 && a.fecha.slice(0, 10) >= desde).map((a) => {
+        const n = notas.get(a.id), gh = n.hc_gh ?? Math.round(n.hc_g / a.horas);
+        return {id: a.id, fecha: a.fecha, nombre: a.nombre, horas: a.horas, gh, g: n.hc_g ?? Math.round(n.hc_gh * a.horas), obj: P.hcObjetivo(a.fecha.slice(0, 10))};
+      }).sort((a, b) => a.fecha.localeCompare(b.fecha));
+      return filas.length ? filas : null;
+    }
+  });
   dash.calc('simulacros', {
     inputs: ['detalles', 'todas', 'sensaciones'],
     fn: (detalles, todas, S) => {
@@ -265,9 +281,10 @@
           else if (caida != null && caida > 8) ritmo = Math.max(0, ritmo - 1);
         }
         const hc = n.hc_gh ?? (n.hc_g && a.horas ? Math.round(n.hc_g / a.horas) : null);
-        const comida = hc == null ? null : hc >= GIGANTE.hc[0] ? 5 : hc >= 65 ? 3 : 1;
+        const obj = P.hcObjetivo(d.fecha.slice(0, 10));
+        const comida = hc == null ? null : hc >= obj[0] ? 5 : hc >= obj[0] - 10 ? 3 : 1;
         const nota = ritmo == null && comida == null ? null : Math.round(((ritmo ?? comida) + (comida ?? ritmo)) * 10) / 10;
-        return {id: d.id, fecha: d.fecha, nombre: a.nombre, horas: a.horas, desnivel: a.desnivel_m, s1, s2, caida, hc, ritmo, comida, nota};
+        return {id: d.id, fecha: d.fecha, nombre: a.nombre, horas: a.horas, desnivel: a.desnivel_m, s1, s2, caida, hc, ritmo, comida, nota, obj};
       }).sort((a, b) => b.fecha.localeCompare(a.fecha));
       return filas.length ? {filas, ultimo: filas[0]} : null;
     }
