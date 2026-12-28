@@ -26,14 +26,15 @@
   }
   P.cifrarSens = cifrarSens;
 
-  // "AAAA-MM-DD | piernas 2 · energía 5 · dormí 7 h · sueño 6"
-  P.textoSens = ({dia, piernas, energia, sueno, horas}) => {
+  // "AAAA-MM-DD | piernas 2 · energía 5 · dormí 7 h · sueño 6 · hc 300 g"
+  P.textoSens = ({dia, piernas, energia, sueno, horas, hc}) => {
     const partes = [];
     if (piernas) partes.push(`piernas ${piernas}`);
     if (energia) partes.push(`energía ${energia}`);
     // Las horas antes que la nota de sueño: el lector se queda con la primera nota sin unidad.
     if (horas) partes.push(`dormí ${String(horas).replace(',', '.')} h`);
     if (sueno) partes.push(`sueño ${sueno}`);
+    if (hc) partes.push(`hc ${Math.round(Number(String(hc).replace(',', '.')))} g`);
     return `${dia} | ${partes.join(' · ')}`;
   };
 
@@ -70,6 +71,13 @@
     await escribirEnGithub(repo, token, RUTA_TOKEN, () => `# Token de GitHub del formulario, cifrado. Ver scripts/sensaciones-chat.mjs.\n${linea}\n`, 'Token del formulario (cifrado)');
   };
   P.guardarSensGithub = guardarEnGithub;
+  // Copia de los hidratos cifrada para Claude (otra clave, otro archivo, también solo añade).
+  const RUTA_HC = 'plan/hidratos-claude.cifrado';
+  const guardarHcClaude = (repo, token, linea) => escribirEnGithub(repo, token, RUTA_HC, (texto) => {
+    let t = texto ?? '# Hidratos por salida, cifrados para Claude (clave en plan/clave-claude.pub). Ver scripts/sensaciones-chat.mjs.\n';
+    if (!t.endsWith('\n')) t += '\n';
+    return t + linea + '\n';
+  }, 'Hidratos (cifrados)');
 
   const $ = (id) => document.getElementById(id);
   if (typeof document === 'undefined') return;
@@ -127,15 +135,19 @@
   });
   $('sens-anotar').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const v = {dia: $('sens-dia').value, piernas: $('sens-piernas').value, energia: $('sens-energia').value, sueno: $('sens-sueno').value, horas: $('sens-horas').value};
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(v.dia) || !(v.piernas || v.energia || v.sueno)) { msg('Elige el día y al menos una nota.', true); return; }
+    const v = {dia: $('sens-dia').value, piernas: $('sens-piernas').value, energia: $('sens-energia').value, sueno: $('sens-sueno').value, horas: $('sens-horas').value, hc: $('sens-hc').value};
+    if (v.hc && !(Number(v.hc) >= 20 && Number(v.hc) <= 3000)) { msg('Los hidratos van en gramos totales de la salida, entre 20 y 3000.', true); return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v.dia) || !(v.piernas || v.energia || v.sueno || v.hc)) { msg('Elige el día y al menos una nota.', true); return; }
     const btn = e.submitter || $('sens-anotar').querySelector('button');
     btn.disabled = true; msg('Guardando…');
     try {
       await guardarEnGithub(cfg.repo, store.get(), await cifrarSens(cfg.pub, P.textoSens(v)));
+      if (v.hc && cfg.pub_claude) {
+        try { await guardarHcClaude(cfg.repo, store.get(), await cifrarSens(cfg.pub_claude, P.textoSens({dia: v.dia, hc: v.hc}))); } catch { /* la nota ya está guardada */ }
+      }
       msg('Guardado. Aparecerá en el gráfico en unos minutos, cuando termine la publicación.');
       compartirToken();
-      for (const id of ['sens-piernas', 'sens-energia', 'sens-sueno', 'sens-horas']) $(id).value = '';
+      for (const id of ['sens-piernas', 'sens-energia', 'sens-sueno', 'sens-horas', 'sens-hc']) $(id).value = '';
     } catch (err) {
       msg(err.message === 'token' ? 'GitHub no acepta el token (¿caducado?). Bórralo y pega uno nuevo.'
         : err.message === 'permiso' ? 'El token no tiene permiso de escritura en el repositorio del panel.'
