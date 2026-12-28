@@ -115,12 +115,17 @@
     if (est) return est;
     const comida = `Objetivo ${P.hidratosDe(f)} g de hidratos/h desde el minuto 30 (bidón con maltodextrina+fructosa y geles).`;
     const carga = sem === 'carga';
-    if (largo6(tipo, h)) {
+    // Fondos largos (todos) y simulacros de 6 h o más: subidas al 72–75 % de principio a
+    // fin. Sin bloques dentro, nada de tempo ni sweet spot en la primera mitad. Las paradas
+    // cortas, solo en los de 6 h o más.
+    if (tipo === 'fondo' || largo6(tipo, h)) {
       const w = ftp ? ` (≈ ${Math.round(0.72 * ftp)}–${Math.round(0.75 * ftp)} W)` : '';
-      const extra = tipo === 'fondo' && carga && ssEnFondo(f, bloque) ? ` ${ssEnFondo(f, bloque).replace('Z2 y, en', 'En')}` : '';
-      return `Subidas al 72–75 % del FTP${w} desde la primera hasta la última, también en la última hora y media. Llanos y bajadas en Z2. Paradas cortas: 10 min en total como mucho.${extra} ${comida}${tipo === 'simulacro' ? ` ${BAJON}` : ''}`;
+      const ss = tipo === 'fondo' && carga && ssEnFondo(f, bloque);
+      const extra = ss ? ` ${ss.replace('Z2 y, en', 'En')}` : '';
+      const sinBloques = ss ? '' : ', sin tempo ni sweet spot en la primera mitad';
+      const paradas = h >= 6 ? ' Paradas cortas: 10 min en total como mucho.' : '';
+      return `Subidas al 72–75 % del FTP${w} desde la primera hasta la última, también en la última hora y media${sinBloques}. Llanos y bajadas en Z2.${paradas}${extra} ${comida}${tipo === 'simulacro' ? ` ${BAJON}` : ''}`;
     }
-    if (tipo === 'fondo') return `${(carga && ssEnFondo(f, bloque)) || TIPOS.fondo.d.split('. ')[0] + '.'} ${comida}`;
     if (tipo === 'medio') { const b = carga ? bloques3030(f) : 0; return b ? `Z2 con ${b} bloques de 6 × 30/30 (30 s al 130 % del FTP, 30 s suave), 5 min entre bloques. ${comida}` : `${TIPOS.medio.d} ${comida}`; }
     if (tipo === 'simulacro') return `${ftp ? TIPOS.simulacro.d.replace('del FTP como máximo.', `del FTP como máximo (≈ ${Math.round(0.72 * ftp)}–${Math.round(0.74 * ftp)} W).`) : TIPOS.simulacro.d} ${BAJON}`;
     return TIPOS[tipo].d;
