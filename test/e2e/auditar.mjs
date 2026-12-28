@@ -118,16 +118,23 @@ for (const esc of escenarios) {
       }
       return out;
     });
-    // Resistencia aeróbica: tocar un punto elige esa salida (y no otra de la misma semana).
-    const fig = page.locator('[data-draw="resistencia"] svg');
-    if (await fig.count() && await fig.isVisible()) {
+    // Gráficos de salidas (como Durabilidad): tocar un punto marca esa salida con una línea
+    // y anillos en su sitio, y abre su ficha.
+    for (const k of ['resistencia', 'mitades', 'hidratos']) {
+      const fig = page.locator(`[data-draw="${k}"] svg`);
+      if (!(await fig.count()) || !(await fig.isVisible())) continue;
       await fig.scrollIntoViewIfNeeded();
-      const pts = await fig.evaluate((s) => [...s.querySelectorAll('g circle')].map((c) => [Number(c.getAttribute('cx')), Number(c.getAttribute('cy'))]));
+      const pts = await fig.evaluate((s) => [...s.querySelectorAll('g:not([pointer-events]) circle, g:not([pointer-events]) rect')].map((c) => {
+        const b = c.getBBox(); return [b.x + b.width / 2, b.y + Math.min(b.height / 2, 4)];
+      }).filter(([x]) => x > 0));
       const caja = await fig.boundingBox();
-      for (const [cx, cy] of pts.slice(-3)) {
+      for (const [cx, cy] of pts.slice(-2)) {
         await page.mouse.click(caja.x + cx, caja.y + cy);
-        const anillo = await fig.evaluate((s) => { const c = s.querySelector(':scope > circle'); return c && [Number(c.getAttribute('cx')), Number(c.getAttribute('cy'))]; });
-        if (!anillo || Math.abs(anillo[0] - cx) > 0.5 || Math.abs(anillo[1] - cy) > 0.5) { nota(esc.nombre, etiqueta, 'resistencia: al tocar un punto se elige otra salida'); break; }
+        const linea = await fig.evaluate((s) => { const l = s.querySelector('g[pointer-events="none"] line'); return l && Number(l.getAttribute('x1')); });
+        const abierta = await page.evaluate(() => document.getElementById('ficha')?.hidden === false);
+        if (linea == null || Math.abs(linea - cx) > 2) { nota(esc.nombre, etiqueta, `${k}: al tocar un punto se marca otra salida`); break; }
+        if (!abierta) { nota(esc.nombre, etiqueta, `${k}: al tocar un punto no se abre la ficha`); break; }
+        await page.keyboard.press('Escape');
       }
     }
     for (const m of new Set(r.malos)) nota(esc.nombre, etiqueta, `Texto roto: ${m}`);

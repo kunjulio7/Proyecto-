@@ -110,6 +110,55 @@
   };
   Object.assign(P, {ficha, nodo, enlaceStrava, filaActiva});
 
+  // Elegir una salida en un gráfico, como en Durabilidad: el dedo elige la salida más
+  // cercana en horizontal (en todo el alto), una línea y anillos la marcan, y al soltar
+  // sin arrastrar se abre su ficha. Llamar después de dibujar los puntos.
+  //   xr(r): posición; marcas(r): [[y, color], ...]; campos(r): filas del aviso;
+  //   abrir(r): abre la ficha (si no hay, solo se marca).
+  const elegirSalida = (svg, el, t, rows, {xr, marcas, campos, abrir, mg, H}) => {
+    const sel = svg.append('g').attr('pointer-events', 'none');
+    let actual = null;
+    interactivo(svg, t, (px) => {
+      const r = rows.reduce((b, q) => (Math.abs(xr(q) - px) < Math.abs(xr(b) - px) ? q : b), rows[0]);
+      actual = r;
+      sel.selectAll('*').remove();
+      sel.append('line').attr('x1', xr(r)).attr('x2', xr(r)).attr('y1', mg.t).attr('y2', H - mg.b).style('stroke', 'var(--muted)').style('stroke-dasharray', '2 3');
+      for (const [yy, c] of marcas(r)) sel.append('circle').attr('cx', xr(r)).attr('cy', yy).attr('r', 9).style('fill', 'none').style('stroke', c).style('stroke-width', 2.5);
+      tipVer(t, el, xr(r), mg.t, r.nombre, [...campos(r), ...(abrir ? [[null, 'Toca para ver la ficha', null]] : [])]);
+    });
+    if (abrir) svg.on('click.elegir', () => { if (actual) abrir(actual); });
+  };
+  // Ficha de una salida por su id (la de la tabla de actividades).
+  const abrirSalida = (r) => { const a = (dash.data('todas').data || []).find((q) => q.id === r.id); if (a) P.fichaActividad(a); };
+  // Lista de salidas bajo un gráfico, la más reciente arriba: 4 a la vista y el resto
+  // plegado. der(r) da [[texto, clase, color], ...] para la derecha de cada fila.
+  const listaSalidas = (el, filas, {der, abrir}) => {
+    el.replaceChildren();
+    if (!filas.length) { el.hidden = true; return; }
+    el.hidden = false;
+    const fila = (r) => {
+      const li = P.nodo('li', 'pe-dur-fila');
+      const izq = P.nodo('div');
+      izq.append(P.nodo('b', null, r.nombre), P.nodo('span', 'pe-s', `${P.fFecha(P.parse(r.fecha))} · ${P.f1(r.horas)} h`));
+      const d = P.nodo('div', 'pe-dur-pct');
+      for (const [txt, cls, c] of der(r)) { const v = P.nodo('span', cls || '', txt); if (c) v.style.boxShadow = `inset 0 -2px 0 ${c}`; d.append(v); }
+      li.append(izq, d);
+      P.filaActiva(li, () => abrir(r));
+      return li;
+    };
+    const ul = P.nodo('ul', 'pe-dur-lista');
+    for (const r of filas.slice(0, 4)) ul.append(fila(r));
+    el.append(ul);
+    if (filas.length > 4) {
+      const det = P.nodo('details', 'pe-dur-mas');
+      det.append(P.nodo('summary', null, `Ver las ${P.fInt(filas.length)} salidas`));
+      const ul2 = P.nodo('ul', 'pe-dur-lista');
+      for (const r of filas.slice(4)) ul2.append(fila(r));
+      det.append(ul2);
+      el.append(det);
+    }
+  };
+
   // Arco SVG para medidores (ángulos en radianes; 0 = arriba, sentido horario).
   const pt = (a, r) => [Math.sin(a) * r, -Math.cos(a) * r];
   const tweenArc = (el, path, arc, a0, a1) => {
@@ -718,28 +767,10 @@
     svg.append('g').selectAll('circle').data(rows).join('circle').attr('cx', (r) => x(r.d)).attr('cy', (r) => yS(r.dec)).attr('r', (r) => 2.5 + Math.min(4, r.horas / 1.5))
       .style('fill', (r) => (r.dec <= 5 ? 'var(--ok)' : r.dec <= 10 ? 'var(--warn)' : 'var(--bad)')).style('fill-opacity', 0.75);
     ejeX(svg, d3.utcMonth.range(x.domain()[0], x.domain()[1]).filter((d, i) => W >= 560 || i % 2 === 0), (d) => x(d) + 2, H - 6, (d) => MES[d.getUTCMonth()], 'start');
-    // Salida elegida: anillo alrededor de su punto.
-    const sel = svg.append('circle').attr('r', 9).style('fill', 'none').style('stroke', 'var(--fg)').style('stroke-width', 2).attr('opacity', 0).style('pointer-events', 'none');
     el.replaceChildren(svg.node());
-    const t = tipDe(el);
-    // Se elige el punto más cercano en las dos direcciones (no solo por la fecha), así se
-    // distinguen dos salidas de la misma semana. Con las flechas se pasa de salida en salida.
-    const orden = [...rows].sort((a, b) => a.d - b.d);
-    let actual = null;
-    const ver = (r) => {
-      actual = r;
-      sel.attr('cx', x(r.d)).attr('cy', yS(r.dec)).attr('opacity', 1);
-      tipVer(t, el, x(r.d), Math.max(mg.t, yS(r.dec) - 12), r.nombre, [[null, P.fFecha(r.d), `${P.f1(r.horas)} h`], [null, 'Desacoplamiento', `${P.f1(r.dec)} %`], [null, 'NP', r.np ? `${r.np} W` : '—']]);
-    };
-    interactivo(svg, t, (px, py, tecla) => {
-      if (tecla) {
-        const i = actual ? orden.indexOf(actual) : tecla > 0 ? -1 : orden.length;
-        return ver(orden[Math.max(0, Math.min(orden.length - 1, i + tecla))]);
-      }
-      const d2 = (q) => (x(q.d) - px) ** 2 + (py == null ? 0 : (yS(q.dec) - py) ** 2);
-      ver(rows.reduce((b, q) => (d2(q) < d2(b) ? q : b), rows[0]));
-    });
-    svg.on('pointerleave.sel blur.sel', (ev) => { if (ev.type === 'blur' || ev.pointerType === 'mouse') sel.attr('opacity', 0); });
+    const dc = (r) => (r.dec <= 5 ? 'var(--ok)' : r.dec <= 10 ? 'var(--warn)' : 'var(--bad)');
+    elegirSalida(svg, el, tipDe(el), rows, {mg, H, xr: (r) => x(r.d), marcas: (r) => [[yS(r.dec), dc(r)]], abrir: abrirSalida,
+      campos: (r) => [[null, P.fFecha(r.d), `${P.f1(r.horas)} h`], [dc(r), 'Desacoplamiento', `${P.f1(r.dec)} %`], [null, 'NP', r.np ? `${r.np} W` : '—']]});
   });
 
   // Mensaje para temporadas sin datos de potencia segundo a segundo.
@@ -890,15 +921,19 @@
       g.append('circle').attr('cx', cx).attr('cy', y(r.s2)).attr('r', 4.5).style('fill', c);
     }
     ejeX(svg, d3.utcMonth.range(ini, fin).filter((d, i) => W >= 560 || i % 2 === 0), (d) => x(d) + 2, H - 6, (d) => MES[d.getUTCMonth()], 'start');
-    svg.append('line').attr('class', 'guide').attr('y1', mg.t).attr('y2', H - mg.b).attr('opacity', 0);
     el.replaceChildren(svg.node());
-    const t = tipDe(el);
-    interactivo(svg, t, (px) => {
-      const r = rows.reduce((b, q) => (Math.abs(x(q.d) - px) < Math.abs(x(b.d) - px) ? q : b), rows[0]);
-      svg.select('.guide').attr('x1', x(r.d)).attr('x2', x(r.d)).attr('opacity', 1);
-      tipVer(t, el, x(r.d), mg.t, r.nombre, [[null, P.fFecha(r.d), `${P.f1(r.horas)} h`], [null, '1ª mitad subiendo', `${r.s1} W${r.h1 ? ` · ${r.h1} ppm` : ''}`], [null, '2ª mitad subiendo', `${r.s2} W${r.h2 ? ` · ${r.h2} ppm` : ''}`],
-        [CTRL[r.control], 'Vatios', pctTxt(r.caida)], [CTRL[r.control], 'Vatios por latido', pctTxt(r.caidaLat)]]);
-    });
+    elegirSalida(svg, el, tipDe(el), rows, {mg, H, xr: (r) => x(r.d), abrir: abrirSalida,
+      marcas: (r) => [[y(r.s1), CTRL[r.control] || 'var(--ref)'], [y(r.s2), CTRL[r.control] || 'var(--ref)']],
+      campos: (r) => [[null, P.fFecha(r.d), `${P.f1(r.horas)} h`], [null, '1ª mitad subiendo', `${r.s1} W${r.h1 ? ` · ${r.h1} ppm` : ''}`], [null, '2ª mitad subiendo', `${r.s2} W${r.h2 ? ` · ${r.h2} ppm` : ''}`],
+        [CTRL[r.control], 'Vatios', pctTxt(r.caida)], [CTRL[r.control], 'Vatios por latido', pctTxt(r.caidaLat)]]});
+  });
+  // Lista de fondos bajo el gráfico, como en Durabilidad: más fácil de tocar.
+  const pctCorto = (c) => (c == null ? '—' : c > 0 ? `−${c} %` : `+${-c} %`);
+  const CTRL_CLS = {verde: 'pe-ok', amarillo: 'pe-warn', rojo: 'pe-bad'};
+  dash.draw('mitades_lista', (el) => {
+    const D = dash.data('simulacros').data;
+    const filas = (D?.filas || []).filter((r) => r.s1 != null && r.s2 != null);
+    listaSalidas(el, filas, {abrir: abrirSalida, der: (r) => [[`${r.s1}→${r.s2} W`, '', null], [pctCorto(r.caida), CTRL_CLS[r.control], CTRL[r.control]]]});
   });
   dash.draw('mitades_nota', (el) => {
     const D = dash.data('simulacros').data;
@@ -909,6 +944,8 @@
     el.textContent = `Último fondo (${P.fFecha(P.parse(u.fecha))}): en la 2ª mitad los vatios subiendo ${pctTxt(u.caida)} y los vatios por latido ${pctTxt(u.caidaLat)} → ${u.control}. Verde si ninguno cae más del 5 %, amarillo hasta el 10 %, rojo si cae más. ${n.verde} verdes, ${n.amarillo} amarillos y ${n.rojo} rojos. El círculo hueco es la 1ª mitad y el lleno la 2ª: si la línea baja, te apagaste al final.`;
   });
 
+  const hcColor = (r) => (r.gh >= r.obj[0] ? 'var(--ok)' : r.gh >= r.obj[0] - 10 ? 'var(--warn)' : 'var(--bad)');
+  const hcCls = (r) => (r.gh >= r.obj[0] ? 'pe-ok' : r.gh >= r.obj[0] - 10 ? 'pe-warn' : 'pe-bad');
   // Comida en las salidas: g/h de cada salida frente al objetivo de su época.
   dash.draw('hidratos', (el) => {
     const R = dash.data('hidratos').data;
@@ -933,20 +970,19 @@
     }
     const bw = Math.max(4, Math.min(12, (W - mg.l - mg.r) / 60));
     svg.append('g').selectAll('rect').data(rows).join('rect').attr('x', (r) => x(r.d) - bw / 2).attr('width', bw).attr('y', (r) => y(r.gh)).attr('height', (r) => y(0) - y(r.gh)).attr('rx', 1.5)
-      .style('fill', (r) => (r.gh >= r.obj[0] ? 'var(--ok)' : r.gh >= r.obj[0] - 10 ? 'var(--warn)' : 'var(--bad)'));
+      .style('fill', hcColor);
     // Estómago encima de cada barra: el número, en rojo si te sentó mal (5 o menos).
     svg.append('g').selectAll('text').data(rows.filter((r) => r.estomago != null)).join('text').attr('class', 'halo').attr('x', (r) => x(r.d)).attr('y', (r) => y(r.gh) - 4).attr('text-anchor', 'middle')
       .style('font-size', '10px').style('fill', (r) => (r.estomago <= 5 ? 'var(--bad)' : 'currentColor')).text((r) => r.estomago);
     svg.append('line').attr('x1', mg.l).attr('x2', W - mg.r).attr('y1', y(0) + 0.5).attr('y2', y(0) + 0.5).attr('class', 'base');
     ejeX(svg, d3.utcMonth.range(ini, fin), (d) => x(d) + 2, H - 6, (d) => MES[d.getUTCMonth()], 'start');
-    svg.append('line').attr('class', 'guide').attr('y1', mg.t).attr('y2', H - mg.b).attr('opacity', 0);
     el.replaceChildren(svg.node());
-    const t = tipDe(el);
-    interactivo(svg, t, (px) => {
-      const r = rows.reduce((b, q) => (Math.abs(x(q.d) - px) < Math.abs(x(b.d) - px) ? q : b), rows[0]);
-      svg.select('.guide').attr('x1', x(r.d)).attr('x2', x(r.d)).attr('opacity', 1);
-      tipVer(t, el, x(r.d), mg.t, r.nombre, [[null, P.fFecha(r.d), `${P.f1(r.horas)} h`], [null, 'Hidratos', `${r.g} g · ${r.gh} g/h`], [null, 'Objetivo', `${r.obj[0]}–${r.obj[1]} g/h`], [null, 'Estómago', r.estomago != null ? `${r.estomago} / 10` : 'sin apuntar']]);
-    });
+    elegirSalida(svg, el, tipDe(el), rows, {mg, H, xr: (r) => x(r.d), abrir: abrirSalida, marcas: (r) => [[y(r.gh), hcColor(r)]],
+      campos: (r) => [[null, P.fFecha(r.d), `${P.f1(r.horas)} h`], [hcColor(r), 'Hidratos', `${r.g} g · ${r.gh} g/h`], [null, 'Objetivo', `${r.obj[0]}–${r.obj[1]} g/h`], [null, 'Estómago', r.estomago != null ? `${r.estomago} / 10` : 'sin apuntar']]});
+  });
+  dash.draw('hidratos_lista', (el) => {
+    const R = dash.data('hidratos').data || [];
+    listaSalidas(el, [...R].reverse(), {abrir: abrirSalida, der: (r) => [[`${r.gh} g/h`, hcCls(r), hcColor(r)], [r.estomago != null ? `est. ${r.estomago}` : 'est. —', r.estomago != null && r.estomago <= 5 ? 'pe-bad' : '', null]]});
   });
   dash.draw('hidratos_nota', (el) => {
     const R = dash.data('hidratos').data;
@@ -1218,21 +1254,10 @@
       .attr('cx', (c) => x(c.d)).attr('cy', (c) => yS(c.general)).attr('r', (c) => enSel(c) ? 5 : 3.5)
       .style('fill', (c) => enSel(c) ? 'var(--accent)' : 'var(--ref)').style('fill-opacity', (c) => enSel(c) ? 1 : 0.6);
     el.replaceChildren(svg.node());
-    const t = tipDe(el);
-    interactivo(svg, t, (px) => {
-      const c = rs.reduce((b, r) => Math.abs(x(r.d) - px) < Math.abs(x(b.d) - px) ? r : b, rs[0]);
-      if (Math.abs(x(c.d) - px) > 24) { t.hidden = true; return; }
-      const f = [];
-      if (c.general != null) f.push(['var(--accent)', 'General', `${c.general}º`]);
-      if (c.categoria != null) f.push(['var(--m-des)', `Categoría ${c.cat_nombre || ''}`.trim(), `${c.categoria}º`]);
-      f.push([null, `${P.fFecha(c.d)} ${c.d.getUTCFullYear()}`, `${P.f1(c.km)} km`]);
-      tipVer(t, el, x(c.d), mg.t, c.nombre, f);
-    });
-    svg.on('click.ficha', (ev) => {
-      const [px] = d3.pointer(ev);
-      const c = rs.reduce((b, r) => Math.abs(x(r.d) - px) < Math.abs(x(b.d) - px) ? r : b, rs[0]);
-      if (Math.abs(x(c.d) - px) <= 12) P.fichaCarrera(c);
-    });
+    elegirSalida(svg, el, tipDe(el), rs, {mg, H, xr: (c) => x(c.d), abrir: (c) => P.fichaCarrera(c),
+      marcas: (c) => [...(c.general != null ? [[yS(c.general), 'var(--accent)']] : []), ...(c.categoria != null ? [[yS(c.categoria), 'var(--m-des)']] : [])],
+      campos: (c) => [...(c.general != null ? [['var(--accent)', 'General', `${c.general}º`]] : []), ...(c.categoria != null ? [['var(--m-des)', `Categoría ${c.cat_nombre || ''}`.trim(), `${c.categoria}º`]] : []),
+        [null, `${P.fFecha(c.d)} ${c.d.getUTCFullYear()}`, `${P.f1(c.km)} km`]]});
   });
 
   const fPuesto = (n, tot) => (n == null ? null : `${n}º${tot ? ` de ${tot}` : ''}`);
