@@ -59,8 +59,9 @@
         const W = Number(svg.attr('width')) || 300;
         if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') {
           ev.preventDefault();
-          px = Math.max(0, Math.min(W, (px ?? W / 2) + (ev.key === 'ArrowRight' ? 1 : -1) * Math.max(6, W / 40)));
-          f(px, 0);
+          const paso = ev.key === 'ArrowRight' ? 1 : -1;
+          px = Math.max(0, Math.min(W, (px ?? W / 2) + paso * Math.max(6, W / 40)));
+          f(px, null, paso);
         } else if (ev.key === 'Escape') ocultar();
       })
       .on('blur', ocultar);
@@ -714,12 +715,28 @@
     svg.append('g').selectAll('circle').data(rows).join('circle').attr('cx', (r) => x(r.d)).attr('cy', (r) => yS(r.dec)).attr('r', (r) => 2.5 + Math.min(4, r.horas / 1.5))
       .style('fill', (r) => (r.dec <= 5 ? 'var(--ok)' : r.dec <= 10 ? 'var(--warn)' : 'var(--bad)')).style('fill-opacity', 0.75);
     ejeX(svg, d3.utcMonth.range(x.domain()[0], x.domain()[1]).filter((d, i) => W >= 560 || i % 2 === 0), (d) => x(d) + 2, H - 6, (d) => MES[d.getUTCMonth()], 'start');
+    // Salida elegida: anillo alrededor de su punto.
+    const sel = svg.append('circle').attr('r', 9).style('fill', 'none').style('stroke', 'var(--fg)').style('stroke-width', 2).attr('opacity', 0).style('pointer-events', 'none');
     el.replaceChildren(svg.node());
     const t = tipDe(el);
-    interactivo(svg, t, (px) => {
-      const r = rows.reduce((b, q) => (Math.abs(x(q.d) - px) < Math.abs(x(b.d) - px) ? q : b), rows[0]);
-      tipVer(t, el, x(r.d), mg.t, r.nombre, [[null, P.fFecha(r.d), `${P.f1(r.horas)} h`], [null, 'Desacoplamiento', `${P.f1(r.dec)} %`], [null, 'NP', r.np ? `${r.np} W` : '—']]);
+    // Se elige el punto más cercano en las dos direcciones (no solo por la fecha), así se
+    // distinguen dos salidas de la misma semana. Con las flechas se pasa de salida en salida.
+    const orden = [...rows].sort((a, b) => a.d - b.d);
+    let actual = null;
+    const ver = (r) => {
+      actual = r;
+      sel.attr('cx', x(r.d)).attr('cy', yS(r.dec)).attr('opacity', 1);
+      tipVer(t, el, x(r.d), Math.max(mg.t, yS(r.dec) - 12), r.nombre, [[null, P.fFecha(r.d), `${P.f1(r.horas)} h`], [null, 'Desacoplamiento', `${P.f1(r.dec)} %`], [null, 'NP', r.np ? `${r.np} W` : '—']]);
+    };
+    interactivo(svg, t, (px, py, tecla) => {
+      if (tecla) {
+        const i = actual ? orden.indexOf(actual) : tecla > 0 ? -1 : orden.length;
+        return ver(orden[Math.max(0, Math.min(orden.length - 1, i + tecla))]);
+      }
+      const d2 = (q) => (x(q.d) - px) ** 2 + (py == null ? 0 : (yS(q.dec) - py) ** 2);
+      ver(rows.reduce((b, q) => (d2(q) < d2(b) ? q : b), rows[0]));
     });
+    svg.on('pointerleave.sel blur.sel', (ev) => { if (ev.type === 'blur' || ev.pointerType === 'mouse') sel.attr('opacity', 0); });
   });
 
   // Mensaje para temporadas sin datos de potencia segundo a segundo.
@@ -840,10 +857,54 @@
     return `Ritmo: ${base}${r.caida != null ? r.caida > 15 ? ` Al final bajaste un ${r.caida} %: te fundiste.` : r.caida > 8 ? ` Al final bajaste un ${r.caida} %.` : ' Aguantaste hasta el final.' : ''}`;
   };
   P.fraseComida = (r) => {
-    const [lo, hi] = P.GIGANTE.hc;
-    if (r.hc == null) return 'Comida: sin anotar. Escribe en Strava «hc 85 g/h» o los gramos totales («hc 300 g»).';
-    return `Comida: ${r.hc} g/h${r.hc >= lo ? ` (objetivo ${lo}–${hi}). Bien.` : `. Te faltan ${lo - r.hc} g/h para el objetivo (${lo}–${hi}).`}`;
+    const [lo, hi] = r.obj || P.GIGANTE.hc;
+    if (r.hc == null) return 'Comida: sin anotar. Apunta los gramos en «Hoy» o en Strava («300 Ch»).';
+    return `Comida: ${r.hc} g/h${r.hc >= lo ? ` (objetivo de ese mes ${lo}–${hi}). Bien.` : `. Te faltan ${lo - r.hc} g/h para el objetivo de ese mes (${lo}–${hi}).`}`;
   };
+  // Comida en las salidas: g/h de cada salida frente al objetivo de su época.
+  dash.draw('hidratos', (el) => {
+    const R = dash.data('hidratos').data;
+    if (!R) return nada(el, 'Aún no hay salidas con hidratos apuntados en los últimos 6 meses. Apúntalos en «Hoy» al volver de la salida, o en Strava («300 Ch»).');
+    const rows = R.map((r) => ({...r, d: P.parse(r.fecha)}));
+    const W = el.clientWidth, H = alto(el, 200), mg = {t: 14, r: 10, b: 24, l: 34};
+    const hoy = P.parse(dash.hoyLocal()), ini = new Date(hoy.getTime() - 183 * 864e5), fin = new Date(hoy.getTime() + 864e5);
+    const x = d3.scaleUtc([ini, fin], [mg.l, W - mg.r]);
+    const y = d3.scaleLinear([0, Math.max(100, d3.max(rows, (r) => r.gh) + 5)], [H - mg.b, mg.t]).nice();
+    const svg = svgDe(W, H, 'Hidratos por hora de cada salida frente al objetivo');
+    rejilla(svg, y, y.ticks(4), mg.l, W - mg.r, (d) => d);
+    // Banda del objetivo, por tramos de fecha.
+    const cortes = [ini];
+    for (let d = new Date(ini); d < fin; d = new Date(d.getTime() + 864e5)) {
+      const f = d.toISOString().slice(0, 10), prev = new Date(d.getTime() - 864e5).toISOString().slice(0, 10);
+      if (String(P.hcObjetivo(f)) !== String(P.hcObjetivo(prev))) cortes.push(d);
+    }
+    cortes.push(fin);
+    for (let i = 0; i < cortes.length - 1; i++) {
+      const [lo, hi] = P.hcObjetivo(cortes[i].toISOString().slice(0, 10));
+      svg.append('rect').attr('x', x(cortes[i])).attr('width', Math.max(0, x(cortes[i + 1]) - x(cortes[i]))).attr('y', y(hi)).attr('height', y(lo) - y(hi)).style('fill', 'var(--ok)').style('fill-opacity', 0.14);
+    }
+    const ult = rows[rows.length - 1];
+    svg.append('text').attr('class', 'halo').attr('x', W - mg.r).attr('y', y(ult.obj[1]) - 5).attr('text-anchor', 'end').text(`objetivo ${ult.obj[0]}–${ult.obj[1]} g/h`);
+    const bw = Math.max(4, Math.min(12, (W - mg.l - mg.r) / 60));
+    svg.append('g').selectAll('rect').data(rows).join('rect').attr('x', (r) => x(r.d) - bw / 2).attr('width', bw).attr('y', (r) => y(r.gh)).attr('height', (r) => y(0) - y(r.gh)).attr('rx', 1.5)
+      .style('fill', (r) => (r.gh >= r.obj[0] ? 'var(--ok)' : r.gh >= r.obj[0] - 10 ? 'var(--warn)' : 'var(--bad)'));
+    svg.append('line').attr('x1', mg.l).attr('x2', W - mg.r).attr('y1', y(0) + 0.5).attr('y2', y(0) + 0.5).attr('class', 'base');
+    ejeX(svg, d3.utcMonth.range(ini, fin), (d) => x(d) + 2, H - 6, (d) => MES[d.getUTCMonth()], 'start');
+    svg.append('line').attr('class', 'guide').attr('y1', mg.t).attr('y2', H - mg.b).attr('opacity', 0);
+    el.replaceChildren(svg.node());
+    const t = tipDe(el);
+    interactivo(svg, t, (px) => {
+      const r = rows.reduce((b, q) => (Math.abs(x(q.d) - px) < Math.abs(x(b.d) - px) ? q : b), rows[0]);
+      svg.select('.guide').attr('x1', x(r.d)).attr('x2', x(r.d)).attr('opacity', 1);
+      tipVer(t, el, x(r.d), mg.t, r.nombre, [[null, P.fFecha(r.d), `${P.f1(r.horas)} h`], [null, 'Hidratos', `${r.g} g · ${r.gh} g/h`], [null, 'Objetivo', `${r.obj[0]}–${r.obj[1]} g/h`]]);
+    });
+  });
+  dash.draw('hidratos_nota', (el) => {
+    const R = dash.data('hidratos').data;
+    if (!R) { el.textContent = ''; return; }
+    const u = R[R.length - 1], ult4 = R.slice(-4), m = Math.round(d3.mean(ult4, (r) => r.gh));
+    el.textContent = `Última: ${u.gh} g/h (${u.g} g en ${P.f1(u.horas)} h). Media de las ${ult4.length} últimas: ${m} g/h. Objetivo ahora: ${u.obj[0]}–${u.obj[1]} g/h; 80–90 desde marzo, como en la Gigante.`;
+  });
   dash.draw('simulacros', (el) => {
     const D = dash.data('simulacros').data;
     if (!D) return nada(el, P.year() < new Date().getFullYear() ? sinPotencia('salidas de 4 h o más') : 'Aún no hay salidas de 4 h o más con potencia y altitud en los últimos 12 meses. Aparecerán aquí tras el próximo fondo largo.');

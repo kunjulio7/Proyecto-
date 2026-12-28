@@ -118,6 +118,18 @@ for (const esc of escenarios) {
       }
       return out;
     });
+    // Resistencia aeróbica: tocar un punto elige esa salida (y no otra de la misma semana).
+    const fig = page.locator('[data-draw="resistencia"] svg');
+    if (await fig.count() && await fig.isVisible()) {
+      await fig.scrollIntoViewIfNeeded();
+      const pts = await fig.evaluate((s) => [...s.querySelectorAll('g circle')].map((c) => [Number(c.getAttribute('cx')), Number(c.getAttribute('cy'))]));
+      const caja = await fig.boundingBox();
+      for (const [cx, cy] of pts.slice(-3)) {
+        await page.mouse.click(caja.x + cx, caja.y + cy);
+        const anillo = await fig.evaluate((s) => { const c = s.querySelector(':scope > circle'); return c && [Number(c.getAttribute('cx')), Number(c.getAttribute('cy'))]; });
+        if (!anillo || Math.abs(anillo[0] - cx) > 0.5 || Math.abs(anillo[1] - cy) > 0.5) { nota(esc.nombre, etiqueta, 'resistencia: al tocar un punto se elige otra salida'); break; }
+      }
+    }
     for (const m of new Set(r.malos)) nota(esc.nombre, etiqueta, `Texto roto: ${m}`);
     for (const m of r.anchos) nota(esc.nombre, etiqueta, `Desborde: ${m}`);
     if (r.vacios.length && !esc.vacio) nota(esc.nombre, etiqueta, `Bloques vacíos: ${r.vacios.join(', ')}`);

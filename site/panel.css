@@ -510,3 +510,7 @@ body.pe-con-ficha{overflow:hidden}
 .pe-entr-p>.pe-eyebrow{margin:0 0 2px}
 .pe-entr-t{font-weight:600;margin:0 0 4px;line-height:1.35}
 .pe-entr-p>.pe-s{margin:0;line-height:1.45}
+.pe-hc{margin:4px 0 10px;border-top:1px solid var(--line, rgba(127,127,127,.25));padding-top:8px}
+.pe-hc>.pe-eyebrow{margin:0 0 2px}
+.pe-hc-fila{display:flex;gap:8px;margin-top:6px}
+.pe-hc-fila input{flex:1;min-width:0;max-width:220px;font:inherit;padding:8px 10px;border-radius:8px;border:1px solid var(--line, rgba(127,127,127,.4));background:transparent;color:inherit}

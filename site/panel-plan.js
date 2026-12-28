@@ -88,7 +88,7 @@
   // Fondos según la fecha (hacia la Gigante): comida, duración mínima y trabajo dentro del fondo.
   // Lo de las semanas de carga no se aplica a descargas, semanas de carrera ni puesta a punto.
   const mes = (f) => (f || '').slice(0, 7);
-  P.hidratosDe = (f) => (f < '2027-02-01' ? '65–70' : f < '2027-03-01' ? '70–80' : '80–90');
+  P.hidratosDe = (f) => P.hcObjetivo(f).join('–');
   P.fondoMinimo = (f) => (f < '2027-02-01' ? 5 : f < '2027-03-01' ? 5.5 : f < '2027-04-01' ? 6 : f < '2027-05-01' ? 6.5 : 7);
   // Minutos de sweet spot dentro del fondo largo (semanas de carga): 30 en marzo, 40 en abril.
   P.bloqueFondo = (f) => (mes(f) === '2027-03' ? 30 : mes(f) === '2027-04' ? 40 : 0);
@@ -798,6 +798,8 @@
       const cg = P.cajaGuias(P.guiasDia(G, {fecha: hoy, tipo, h, sem: s?.tipo, ftp: ftpHoy(), proximos, calendario: dash.data('calendario')?.data || []}));
       if (cg) el.append(cg);
     }
+    const hc = P.cajaHidratos?.();
+    if (hc) el.append(hc);
     // Estado
     const st = P.nodo('div', 'pe-stats3 pe-hoy-stats');
     if (H) {
