@@ -71,6 +71,13 @@
     await escribirEnGithub(repo, token, RUTA_TOKEN, () => `# Token de GitHub del formulario, cifrado. Ver scripts/sensaciones-chat.mjs.\n${linea}\n`, 'Token del formulario (cifrado)');
   };
   P.guardarSensGithub = guardarEnGithub;
+  // Copia de los hidratos cifrada para Claude (otra clave, otro archivo, también solo añade).
+  const RUTA_HC = 'plan/hidratos-claude.cifrado';
+  const guardarHcClaude = (repo, token, linea) => escribirEnGithub(repo, token, RUTA_HC, (texto) => {
+    let t = texto ?? '# Hidratos por salida, cifrados para Claude (clave en plan/clave-claude.pub). Ver scripts/sensaciones-chat.mjs.\n';
+    if (!t.endsWith('\n')) t += '\n';
+    return t + linea + '\n';
+  }, 'Hidratos (cifrados)');
 
   const $ = (id) => document.getElementById(id);
   if (typeof document === 'undefined') return;
@@ -135,6 +142,9 @@
     btn.disabled = true; msg('Guardando…');
     try {
       await guardarEnGithub(cfg.repo, store.get(), await cifrarSens(cfg.pub, P.textoSens(v)));
+      if (v.hc && cfg.pub_claude) {
+        try { await guardarHcClaude(cfg.repo, store.get(), await cifrarSens(cfg.pub_claude, P.textoSens({dia: v.dia, hc: v.hc}))); } catch { /* la nota ya está guardada */ }
+      }
       msg('Guardado. Aparecerá en el gráfico en unos minutos, cuando termine la publicación.');
       compartirToken();
       for (const id of ['sens-piernas', 'sens-energia', 'sens-sueno', 'sens-horas', 'sens-hc']) $(id).value = '';

@@ -86,3 +86,11 @@ test('hidratos del formulario: aparte de las sensaciones, la última del día ma
   assert.deepEqual(hidratos, [{dia: '2026-12-26', hc_g: 300}]);
   assert.equal(filas.find((f) => f.fecha.startsWith('2026-12-26')).piernas, 6);
 });
+
+test('copia de hidratos para Claude: se lee con su clave, no con la del panel', async () => {
+  const {leerHidratosClaude} = await import('../scripts/sensaciones-chat.mjs');
+  const pub = clavePublica('secreto-claude');
+  const ls = ['2026-12-26 | hc 250 g', '2026-12-26 | hc 300 g', '2026-12-27 | hc 120 g'].map((t) => cifrarLinea(pub, t)).join('\n');
+  assert.deepEqual(leerHidratosClaude('secreto-claude', ls), [{dia: '2026-12-26', hc_g: 300}, {dia: '2026-12-27', hc_g: 120}]);
+  assert.deepEqual(leerHidratosClaude('otra', ls), []);
+});

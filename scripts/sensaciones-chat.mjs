@@ -98,8 +98,30 @@ export function leerGuiasChat(password, texto = '') {
   return guias;
 }
 
+// Copia de los hidratos para Claude (plan/hidratos-claude.cifrado): el formulario cifra
+// también "AAAA-MM-DD | hc 300 g" con la clave pública de plan/clave-claude.pub. La
+// secreta está fuera del repo, en los archivos del proyecto; con ella Claude lee los
+// gramos sin la contraseña del panel. Devuelve [{dia, hc_g}], la última del día manda.
+export function leerHidratosClaude(secreto, texto = '') {
+  const porDia = new Map();
+  for (const l of String(texto).split(/\r?\n/).map((x) => x.trim()).filter((x) => x && !x.startsWith('#'))) {
+    try {
+      const m = descifrarLinea(secreto, l).match(/^\s*(\d{4}-\d{2}-\d{2})\s*\|\s*(.*)$/s);
+      const hc = m && leerHidratos(m[2]);
+      if (hc?.hc_g) porDia.set(m[1], {dia: m[1], hc_g: hc.hc_g});
+    } catch { /* línea de otra clave: se salta */ }
+  }
+  return [...porDia.values()].sort((a, b) => a.dia.localeCompare(b.dia));
+}
+
 if (import.meta.url === `file://${process.argv[1]}` && process.argv[2] === 'cifrar') {
   console.log(cifrarLinea(process.argv[3], process.argv.slice(4).join(' ')));
+}
+// node scripts/sensaciones-chat.mjs hidratos <archivo con la clave de Claude> plan/hidratos-claude.cifrado
+if (import.meta.url === `file://${process.argv[1]}` && process.argv[2] === 'hidratos') {
+  const {readFileSync, existsSync} = await import('node:fs');
+  const ruta = process.argv[4] || new URL('../plan/hidratos-claude.cifrado', import.meta.url);
+  for (const {dia, hc_g} of leerHidratosClaude(readFileSync(process.argv[3], 'utf8').trim(), existsSync(ruta) ? readFileSync(ruta, 'utf8') : '')) console.log(`${dia}\t${hc_g} g`);
 }
 // node scripts/sensaciones-chat.mjs guias <pública> guias.json >> plan/guias.cifrado
 if (import.meta.url === `file://${process.argv[1]}` && process.argv[2] === 'guias') {

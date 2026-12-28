@@ -337,6 +337,9 @@ for (const {dia, hc_g} of sensChat.hidratos) {
   delete fila.hc_gh; fila.hc_g = hc_g; hcPuestos++;
 }
 console.log(`Hidratos del formulario: ${hcPuestos} salidas.`);
+// Clave pública de Claude para la copia de los hidratos (no es secreta).
+const rutaPubClaude = new URL('../plan/clave-claude.pub', import.meta.url);
+const pubClaude = existsSync(rutaPubClaude) ? readFileSync(rutaPubClaude, 'utf8').trim() || null : null;
 sens.sort((a, b) => a.fecha.localeCompare(b.fecha));
 // Token de GitHub del formulario (plan/token.cifrado): va dentro de los datos cifrados
 // con la contraseña, nunca en el log (solo si está o no).
@@ -380,7 +383,7 @@ const datos = {
     carreras,
     sensaciones: sens,
     intervals: intervals || [],
-    sens_chat: [{repo: process.env.GITHUB_REPOSITORY || null, pub: clavePublica(clave), token: tokenChat}],
+    sens_chat: [{repo: process.env.GITHUB_REPOSITORY || null, pub: clavePublica(clave), token: tokenChat, pub_claude: pubClaude}],
     lugar: lugar ? [lugar] : [],
     guias: guias ? [guias] : [],
     calendario,
