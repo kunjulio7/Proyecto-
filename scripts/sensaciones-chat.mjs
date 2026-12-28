@@ -114,6 +114,21 @@ export function leerHidratosClaude(secreto, texto = '') {
   return [...porDia.values()].sort((a, b) => a.dia.localeCompare(b.dia));
 }
 
+// Píldoras del entrenador (plan/entrenador.cifrado, línea "entrenador | {json}" con
+// {fecha, pildoras: [{tipo: mejora|bien|ojo, titulo, texto}]}): las escribe la revisión de
+// cada lunes. Devuelve las dos últimas tandas válidas, la más nueva primero.
+export function leerEntrenadorChat(password, texto = '') {
+  const tandas = [];
+  for (const l of String(texto).split(/\r?\n/).map((x) => x.trim()).filter((x) => x && !x.startsWith('#'))) {
+    try {
+      const m = descifrarLinea(password, l).match(/^entrenador\s*\|\s*(\{.*\})\s*$/s);
+      const e = m && JSON.parse(m[1]);
+      if (e && /^\d{4}-\d{2}-\d{2}$/.test(e.fecha) && Array.isArray(e.pildoras)) tandas.push({fecha: e.fecha, pildoras: e.pildoras.filter((p) => p && p.texto).slice(0, 8)});
+    } catch { /* línea de otra contraseña o JSON roto: se salta */ }
+  }
+  return tandas.sort((a, b) => b.fecha.localeCompare(a.fecha)).slice(0, 2);
+}
+
 if (import.meta.url === `file://${process.argv[1]}` && process.argv[2] === 'cifrar') {
   console.log(cifrarLinea(process.argv[3], process.argv.slice(4).join(' ')));
 }
@@ -122,6 +137,11 @@ if (import.meta.url === `file://${process.argv[1]}` && process.argv[2] === 'hidr
   const {readFileSync, existsSync} = await import('node:fs');
   const ruta = process.argv[4] || new URL('../plan/hidratos-claude.cifrado', import.meta.url);
   for (const {dia, hc_g} of leerHidratosClaude(readFileSync(process.argv[3], 'utf8').trim(), existsSync(ruta) ? readFileSync(ruta, 'utf8') : '')) console.log(`${dia}\t${hc_g} g`);
+}
+// node scripts/sensaciones-chat.mjs entrenador <pública> entrenador.json >> plan/entrenador.cifrado
+if (import.meta.url === `file://${process.argv[1]}` && process.argv[2] === 'entrenador') {
+  const {readFileSync} = await import('node:fs');
+  console.log(cifrarLinea(process.argv[3], `entrenador | ${JSON.stringify(JSON.parse(readFileSync(process.argv[4], 'utf8')))}`));
 }
 // node scripts/sensaciones-chat.mjs guias <pública> guias.json >> plan/guias.cifrado
 if (import.meta.url === `file://${process.argv[1]}` && process.argv[2] === 'guias') {

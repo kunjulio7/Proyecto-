@@ -21,7 +21,7 @@ import {necesita, pedirToken, leerRefreshToken, guardarRefreshToken, api, uso, q
 import {curvaPotencia, potenciaNormalizada, tiempoEnZonas, zonasPotencia, desacoplamiento, durabilidad, ritmoSubidas} from './analisis.mjs';
 import {notas, leerPuesto} from './carreras.mjs';
 import {sensaciones} from './sensaciones.mjs';
-import {clavePublica, leerLugarChat, leerSensacionesChat, leerTokenChat, leerGuiasChat} from './sensaciones-chat.mjs';
+import {clavePublica, leerLugarChat, leerSensacionesChat, leerTokenChat, leerGuiasChat, leerEntrenadorChat} from './sensaciones-chat.mjs';
 import {leerCalendario, leerFtp, conFtpStrava, leerSemana, leerAjustes, leerRevision} from './config.mjs';
 import {marcarDuplicadas} from './duplicadas.mjs';
 import {climaCarrera} from './clima.mjs';
@@ -354,6 +354,10 @@ console.log(`Lugar del parte del tiempo: ${lugar ? 'sí' : 'no'}.`);
 const rutaGuias = new URL('../plan/guias.cifrado', import.meta.url);
 const guias = leerGuiasChat(clave, existsSync(rutaGuias) ? readFileSync(rutaGuias, 'utf8') : '');
 console.log(`Guías del día: ${guias ? 'sí' : 'no'}.`);
+// Píldoras del entrenador (revisión de los lunes), cifradas en plan/entrenador.cifrado.
+const rutaEntr = new URL('../plan/entrenador.cifrado', import.meta.url);
+const entrenador = leerEntrenadorChat(clave, existsSync(rutaEntr) ? readFileSync(rutaEntr, 'utf8') : '');
+console.log(`Píldoras del entrenador: ${entrenador.length ? 'sí' : 'no'}.`);
 
 const calendario = leerCalendario(process.env.PANEL_CARRERAS || '');
 // plan/ftp.txt: cambios de FTP con su fecha (p. ej. el día siguiente a un test), que
@@ -386,6 +390,7 @@ const datos = {
     sens_chat: [{repo: process.env.GITHUB_REPOSITORY || null, pub: clavePublica(clave), token: tokenChat, pub_claude: pubClaude}],
     lugar: lugar ? [lugar] : [],
     guias: guias ? [guias] : [],
+    entrenador,
     calendario,
     semana: [{horas: horasSemana}],
     ajustes: ajustesPlan,

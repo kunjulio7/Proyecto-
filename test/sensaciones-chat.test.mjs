@@ -94,3 +94,13 @@ test('copia de hidratos para Claude: se lee con su clave, no con la del panel', 
   assert.deepEqual(leerHidratosClaude('secreto-claude', ls), [{dia: '2026-12-26', hc_g: 300}, {dia: '2026-12-27', hc_g: 120}]);
   assert.deepEqual(leerHidratosClaude('otra', ls), []);
 });
+
+test('píldoras del entrenador: las dos últimas tandas, la más nueva primero', async () => {
+  const {leerEntrenadorChat} = await import('../scripts/sensaciones-chat.mjs');
+  const pub = clavePublica('clave-x');
+  const t = (f, n) => cifrarLinea(pub, `entrenador | ${JSON.stringify({fecha: f, pildoras: Array.from({length: n}, (_, i) => ({tipo: 'mejora', texto: `p${i}`}))})}`);
+  const archivo = ['# cabecera', t('2026-12-21', 2), t('2026-12-28', 3), t('2026-12-14', 1), cifrarLinea(pub, 'entrenador | {roto'), 'basura'].join('\n');
+  const T = leerEntrenadorChat('clave-x', archivo);
+  assert.deepEqual(T.map((x) => [x.fecha, x.pildoras.length]), [['2026-12-28', 3], ['2026-12-21', 2]]);
+  assert.deepEqual(leerEntrenadorChat('otra', archivo), []);
+});

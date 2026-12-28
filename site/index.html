@@ -71,6 +71,7 @@
     </a>
     <nav class="pe-nav" aria-label="Secciones del panel">
       <a href="#hoy" class="pe-curso" aria-current="true">Hoy</a>
+      <a href="#entrenador" class="pe-curso">Entrenador</a>
       <a href="#objetivo" class="pe-curso">Objetivo</a>
       <a href="#plan" class="pe-curso">Plan</a>
       <a href="#resumen">Resumen</a>
@@ -91,6 +92,12 @@
     <p class="pe-meta"><span class="pe-live" aria-hidden="true"></span><span>Datos de Strava actualizados el <span id="actualizado">—</span></span><a href="#" id="salir">Cerrar sesión</a></p>
 
     <section class="pe-card pe-hoy pe-curso" id="hoy" aria-label="Hoy" data-draw="hoy_vista"></section>
+
+    <section class="pe-card pe-curso" id="entrenador" aria-labelledby="entr-t">
+      <h2 class="pe-h2" id="entr-t">Tu entrenador</h2>
+      <p class="pe-sub">Lo que veo cada lunes al revisar tu semana: dónde mejorar, qué va bien y qué vigilar.</p>
+      <div data-draw="entrenador"></div>
+    </section>
 
     <section class="pe-card pe-objetivo pe-curso" id="objetivo" aria-labelledby="camino-t">
       <p class="pe-eyebrow">Objetivo A de la temporada</p>
