@@ -838,7 +838,9 @@
   });
 
   // Sensaciones frente a la carga de las últimas 8 semanas.
-  const SENS_C = [['rpe', 'Esfuerzo (RPE)', 'var(--c-fatiga)'], ['piernas', 'Piernas', 'var(--c-forma)'], ['sueno', 'Sueño', 'var(--cat-4)']];
+  // Lo que Julio anota a diario: piernas, energía y sueño. El RPE no siempre lo rellena:
+  // sale solo en el detalle del día cuando lo hay.
+  const SENS_C = [['piernas', 'Piernas', 'var(--c-forma)'], ['animo', 'Energía', 'var(--c-fatiga)'], ['sueno', 'Sueño', 'var(--cat-4)']];
   const fS = (x) => (x == null ? '—' : P.f1(x).replace(/,0$/, ''));
   dash.draw('sens_tiles', (el) => {
     const S = dash.data('sens').data;
@@ -848,7 +850,7 @@
     for (const [k, nom, c] of SENS_C) {
       const r = S.res[k], v = r.d7?.v, b = r.d28?.v;
       const dif = v != null && b != null ? v - b : null;
-      const peor = dif == null ? false : k === 'rpe' ? dif >= 1 : dif <= -1;
+      const peor = dif != null && dif <= -1;
       const st = stat(nom, fS(v), v != null ? '/ 10' : '', v == null ? 'Sin anotar esta semana' : `media 7 días${b != null ? ` · 4 semanas: ${fS(b)}` : ''}`, peor ? 'pe-warn' : '');
       st.style.boxShadow = `inset 3px 0 0 ${c}`;
       el.append(st);
@@ -857,7 +859,7 @@
 
   dash.draw('sens', (el) => {
     const S = dash.data('sens').data;
-    if (!S || !S.n) return nada(el, 'Aún no hay sensaciones anotadas. Escribe en la descripción de la actividad en Strava algo como «rpe 7 · piernas 6 · sueño 8» (de 1 a 10) y aparecerán aquí en la siguiente actualización.');
+    if (!S || !S.n) return nada(el, 'Aún no hay sensaciones anotadas. Escribe en la descripción de la actividad en Strava algo como «piernas 6 · energía 7 · sueño 8» (de 1 a 10) y aparecerán aquí en la siguiente actualización.');
     const rows = S.dias.map((r) => ({...r, d: new Date(r.fecha + 'T00:00:00Z')}));
     const W = el.clientWidth, H = alto(el, 220), mg = {t: 12, r: 30, b: 24, l: 34};
     const x = d3.scaleBand(rows.map((r) => r.fecha), [mg.l, W - mg.r]).padding(0.25);
@@ -890,7 +892,7 @@
       svg.select('.guide').attr('x1', cx(r)).attr('x2', cx(r)).attr('opacity', 1);
       const f = [[null, 'Carga', `${r.tss} TSS`]];
       for (const [k, nom, c] of SENS_C) f.push([c, nom, r[k] != null ? `${fS(r[k])} / 10` : '—']);
-      if (r.animo != null) f.push([null, 'Ánimo / energía', `${fS(r.animo)} / 10`]);
+      if (r.rpe != null) f.push([null, 'Esfuerzo (RPE)', `${fS(r.rpe)} / 10`]);
       if (r.sueno_h != null) f.push([null, 'Horas de sueño', `${fS(r.sueno_h)} h`]);
       tipVer(t, el, cx(r), mg.t, P.fFecha(r.d), f);
     });
@@ -905,7 +907,7 @@
 
   dash.draw('sens_nota', (el) => {
     const S = dash.data('sens').data;
-    el.textContent = S && S.n ? `${P.fInt(S.n)} anotaciones de sensaciones en las últimas 8 semanas. Escríbelas en la descripción en Strava o mándalas por el chat («rpe 7 · piernas 6 · sueño 8», de 1 a 10; piernas y sueño: 10 = genial). Si marcas el esfuerzo percibido en la app de Strava, también cuenta como rpe.` : '';
+    el.textContent = S && S.n ? `${P.fInt(S.n)} anotaciones de sensaciones en las últimas 8 semanas. Escríbelas en la descripción en Strava o mándalas por el chat («piernas 6 · energía 7 · sueño 8», de 1 a 10; 10 = genial). El esfuerzo percibido (rpe) es opcional: si lo pones, sale al pasar por el día.` : '';
   });
 
   // Intervals.icu: forma del panel frente a la de Intervals, eFTP y bienestar.
