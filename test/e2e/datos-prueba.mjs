@@ -93,6 +93,10 @@ export function datosPrueba({hoy = '2026-12-01', anios = 4, vacio = false} = {})
       }),
       detalles, segmentos, carreras, sensaciones: sens, sens_chat: [{repo: 'prueba/panel', pub: 'JQ2Xn9uvc8C4dYqVK7F//lwLDhR2Xq63qGwmpgHc32c=', token: TOKEN_PRUEBA}],
       lugar: [{nombre: 'Pueblo de Prueba', lat: 40, lon: -0.1}],
+      entrenador: vacio ? [] : [
+        {fecha: '2026-11-30', pildoras: [{tipo: 'mejora', titulo: 'Sube los puertos más suave', texto: 'Texto de prueba de una píldora larga para ver cómo se parte en varias líneas en el móvil.'}, {tipo: 'bien', titulo: 'Sweet spot en zona', texto: 'Prueba.'}, {tipo: 'ojo', texto: 'Píldora sin título.'}]},
+        {fecha: '2026-11-23', pildoras: [{tipo: 'mejora', titulo: 'Anterior', texto: 'Prueba anterior.'}]}
+      ],
       // Guías inventadas con la forma de plan/guias.cifrado: algo sale cada día.
       guias: [{
         comida: {meses: [{desde: '1900-01-01', horas: 5, bidones: '3 de 50 g y 1 de agua', solido: '3 rebanadas y 150 g de membrillo', total: 340, mezcla: '35 g de maltodextrina, 15 g de fructosa y 1 g de sal'}],

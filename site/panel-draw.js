@@ -671,6 +671,33 @@
 
   dash.draw('eftp', (el) => { const E = dash.data('eftp').data; el.textContent = E ? `${E.eftp} W` : '—'; });
 
+  // Tu entrenador: píldoras de la revisión de los lunes (la última tanda y, plegada, la anterior).
+  const ENTR = {mejora: ['A mejorar', 'pe-entr-mejora'], bien: ['Va bien', 'pe-entr-bien'], ojo: ['Vigila', 'pe-entr-ojo']};
+  dash.draw('entrenador', (el) => {
+    const T = (dash.data('entrenador')?.data || []);
+    if (!T.length) return nada(el, 'Aún no hay píldoras. Saldrán aquí tras la próxima revisión del lunes.');
+    el.replaceChildren();
+    const tanda = (t) => {
+      const ul = P.nodo('ul', 'pe-entr');
+      for (const p of t.pildoras) {
+        const [et, cls] = ENTR[p.tipo] || ENTR.mejora;
+        const li = P.nodo('li', `pe-entr-p ${cls}`);
+        li.append(P.nodo('p', 'pe-eyebrow', et));
+        if (p.titulo) li.append(P.nodo('p', 'pe-entr-t', p.titulo));
+        li.append(P.nodo('p', 'pe-s', p.texto));
+        ul.append(li);
+      }
+      return ul;
+    };
+    const f = (s) => P.fFecha(P.parse(s));
+    el.append(P.nodo('p', 'pe-s pe-note', `Revisión del ${f(T[0].fecha)}`), tanda(T[0]));
+    if (T[1]) {
+      const d = P.nodo('details', 'pe-dur-mas');
+      d.append(P.nodo('summary', null, `La revisión anterior (${f(T[1].fecha)})`), tanda(T[1]));
+      el.append(d);
+    }
+  });
+
   // Resistencia aeróbica: desacoplamiento de cada salida larga a lo largo de la temporada.
   dash.draw('resistencia', (el) => {
     const R = dash.data('resistencia').data || [];
