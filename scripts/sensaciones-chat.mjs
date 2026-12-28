@@ -34,7 +34,7 @@ export function descifrarLinea(password, linea) {
   return Buffer.concat([d.update(ct.subarray(0, -16)), d.final()]).toString('utf8');
 }
 
-// Devuelve [{id, fecha, nombre, ...sensaciones}] (la última nota de cada día manda) y
+// Devuelve [{id, fecha, nombre, ...sensaciones}] (en cada dato manda la última nota del día) y
 // los gramos de hidratos de la salida de cada día, aparte ({dia, hc_g}), para que una
 // nota solo de hidratos no borre las sensaciones de ese día ni al revés.
 // Las líneas que no se pueden descifrar se cuentan y se saltan.
@@ -46,9 +46,10 @@ export function leerSensacionesChat(password, texto = '') {
     try { claro = descifrarLinea(password, l); } catch { malas++; continue; }
     const m = claro.match(/^\s*(\d{4}-\d{2}-\d{2})\s*\|\s*(.*)$/s);
     const s = m && leerSensaciones(m[2]);
-    if (s) porDia.set(m[1], {id: `chat-${m[1]}`, fecha: `${m[1]}T09:00:00`, nombre: 'Nota del día', ...s});
+    // Varias notas del mismo día se juntan; en cada dato manda la última.
+    if (s) porDia.set(m[1], {...porDia.get(m[1]), id: `chat-${m[1]}`, fecha: `${m[1]}T09:00:00`, nombre: 'Nota del día', ...s});
     const hc = m && leerHidratos(m[2]);
-    if (hc?.hc_g) hcDia.set(m[1], {dia: m[1], hc_g: hc.hc_g});
+    if (hc?.hc_g || s?.estomago != null) hcDia.set(m[1], {...hcDia.get(m[1]), dia: m[1], ...(hc?.hc_g ? {hc_g: hc.hc_g} : {}), ...(s?.estomago != null ? {estomago: s.estomago} : {})});
   }
   return {filas: [...porDia.values()].sort((a, b) => a.fecha.localeCompare(b.fecha)), malas,
     hidratos: [...hcDia.values()].sort((a, b) => a.dia.localeCompare(b.dia))};
@@ -107,8 +108,8 @@ export function leerHidratosClaude(secreto, texto = '') {
   for (const l of String(texto).split(/\r?\n/).map((x) => x.trim()).filter((x) => x && !x.startsWith('#'))) {
     try {
       const m = descifrarLinea(secreto, l).match(/^\s*(\d{4}-\d{2}-\d{2})\s*\|\s*(.*)$/s);
-      const hc = m && leerHidratos(m[2]);
-      if (hc?.hc_g) porDia.set(m[1], {dia: m[1], hc_g: hc.hc_g});
+      const hc = m && leerHidratos(m[2]), s = m && leerSensaciones(m[2]);
+      if (hc?.hc_g || s?.estomago != null) porDia.set(m[1], {...porDia.get(m[1]), dia: m[1], ...(hc?.hc_g ? {hc_g: hc.hc_g} : {}), ...(s?.estomago != null ? {estomago: s.estomago} : {})});
     } catch { /* línea de otra clave: se salta */ }
   }
   return [...porDia.values()].sort((a, b) => a.dia.localeCompare(b.dia));
@@ -136,7 +137,7 @@ if (import.meta.url === `file://${process.argv[1]}` && process.argv[2] === 'cifr
 if (import.meta.url === `file://${process.argv[1]}` && process.argv[2] === 'hidratos') {
   const {readFileSync, existsSync} = await import('node:fs');
   const ruta = process.argv[4] || new URL('../plan/hidratos-claude.cifrado', import.meta.url);
-  for (const {dia, hc_g} of leerHidratosClaude(readFileSync(process.argv[3], 'utf8').trim(), existsSync(ruta) ? readFileSync(ruta, 'utf8') : '')) console.log(`${dia}\t${hc_g} g`);
+  for (const {dia, hc_g, estomago} of leerHidratosClaude(readFileSync(process.argv[3], 'utf8').trim(), existsSync(ruta) ? readFileSync(ruta, 'utf8') : '')) console.log(`${dia}\t${hc_g ? `${hc_g} g` : '—'}${estomago != null ? `\testómago ${estomago}` : ''}`);
 }
 // node scripts/sensaciones-chat.mjs entrenador <pública> entrenador.json >> plan/entrenador.cifrado
 if (import.meta.url === `file://${process.argv[1]}` && process.argv[2] === 'entrenador') {

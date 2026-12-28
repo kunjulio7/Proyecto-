@@ -241,7 +241,7 @@
     }
   });
 
-  // Simulacros: cada salida de 4 h o más, puntuada frente al plan de la Gigante.
+  // Simulacros: cada salida de 3,5 h o más, puntuada frente al plan de la Gigante.
   //   Ritmo: potencia media en las subidas de la primera mitad, con techo de 215–225 W,
   //          y cuánto cae en la segunda mitad.
   //   Comida: gramos de hidratos por hora anotados en Strava («hc 85 g/h» o «hc 300 g»),
@@ -259,14 +259,15 @@
       const desde = addDias(dash.hoyLocal(), -183);
       const filas = todas.filter((a) => notas.has(a.id) && a.horas > 0 && a.fecha.slice(0, 10) >= desde).map((a) => {
         const n = notas.get(a.id), gh = n.hc_gh ?? Math.round(n.hc_g / a.horas);
-        return {id: a.id, fecha: a.fecha, nombre: a.nombre, horas: a.horas, gh, g: n.hc_g ?? Math.round(n.hc_gh * a.horas), obj: P.hcObjetivo(a.fecha.slice(0, 10))};
+        return {id: a.id, fecha: a.fecha, nombre: a.nombre, horas: a.horas, gh, g: n.hc_g ?? Math.round(n.hc_gh * a.horas), obj: P.hcObjetivo(a.fecha.slice(0, 10)), estomago: n.estomago ?? null};
       }).sort((a, b) => a.fecha.localeCompare(b.fecha));
       return filas.length ? filas : null;
     }
   });
   dash.calc('simulacros', {
-    inputs: ['detalles', 'todas', 'sensaciones'],
-    fn: (detalles, todas, S) => {
+    inputs: ['detalles', 'todas', 'sensaciones', 'ftp_hist', 'zonas'],
+    fn: (detalles, todas, S, FH, Z) => {
+      const ftpAct = Number(Z?.[0]?.ftp) || null;
       const porId = new Map(todas.map((a) => [a.id, a]));
       const notas = new Map((Array.isArray(S) ? S : []).map((s) => [s.id, s]));
       const [desde, hasta] = ventana();
@@ -274,9 +275,18 @@
         const a = porId.get(d.id), n = notas.get(d.id) || {};
         const s1 = d.sim.s1, s2 = d.sim.s2;
         const caida = s1 && s2 ? Math.round((1 - s2 / s1) * 100) : null;
+        // Vatios por latido subiendo: si caen, te cuesta más lo mismo (vacío o piernas).
+        const h1 = d.sim.h1, h2 = d.sim.h2;
+        const caidaLat = s1 && s2 && h1 && h2 ? Math.round((1 - (s2 / h2) / (s1 / h1)) * 100) : null;
+        // Control de aguante: verde si ninguno cae más del 5 %, amarillo hasta el 10 %, rojo más.
+        const peor = Math.max(caida ?? -99, caidaLat ?? -99);
+        const control = caida == null ? null : peor <= 5 ? 'verde' : peor <= 10 ? 'amarillo' : 'rojo';
+        // Techo en las subidas: el del plan, 72–75 % del FTP de esa fecha.
+        const ftp = ftpEn(FH, d.fecha.slice(0, 10), ftpAct);
+        const techo = ftp ? [Math.round(0.72 * ftp), Math.round(0.75 * ftp)] : GIGANTE.techo;
         let ritmo = null;
         if (s1 != null) {
-          ritmo = s1 <= GIGANTE.techo[1] ? 5 : s1 <= GIGANTE.techo[1] + 10 ? 3 : 1;
+          ritmo = s1 <= techo[1] ? 5 : s1 <= techo[1] + 10 ? 3 : 1;
           if (caida != null && caida > 15) ritmo = Math.max(0, ritmo - 2);
           else if (caida != null && caida > 8) ritmo = Math.max(0, ritmo - 1);
         }
@@ -284,7 +294,7 @@
         const obj = P.hcObjetivo(d.fecha.slice(0, 10));
         const comida = hc == null ? null : hc >= obj[0] ? 5 : hc >= obj[0] - 10 ? 3 : 1;
         const nota = ritmo == null && comida == null ? null : Math.round(((ritmo ?? comida) + (comida ?? ritmo)) * 10) / 10;
-        return {id: d.id, fecha: d.fecha, nombre: a.nombre, horas: a.horas, desnivel: a.desnivel_m, s1, s2, caida, hc, ritmo, comida, nota, obj};
+        return {id: d.id, fecha: d.fecha, nombre: a.nombre, horas: a.horas, desnivel: a.desnivel_m, s1, s2, caida, hc, ritmo, comida, nota, obj, techo, h1, h2, caidaLat, control};
       }).sort((a, b) => b.fecha.localeCompare(a.fecha));
       return filas.length ? {filas, ultimo: filas[0]} : null;
     }

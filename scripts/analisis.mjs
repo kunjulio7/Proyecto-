@@ -121,24 +121,39 @@ export function durabilidad(tiempos, vatios) {
 // Ritmo en las subidas: potencia media en las subidas (pendiente ≥ 3 % medida sobre
 // 100 m) de la primera y de la segunda mitad de la salida, por tiempo en movimiento.
 // {s1, s2, t1, t2} en W y segundos; null en una mitad con menos de 10 min de subida.
-export function ritmoSubidas(tiempos, vatios, altitud, distancia) {
+// Ritmo en las subidas, primera mitad frente a segunda (el mismo método que el control
+// semanal de los fondos, control-fondos/control.py):
+//   - Segundos en movimiento: fuera los huecos de más de 30 s y los ratos casi parado sin
+//     pedalear. Las mitades se cortan por tiempo en movimiento.
+//   - «Subiendo»: pendiente de más del 3 % (±30 s), más de 100 W y pulso (media de 30 s),
+//     sin contar los primeros 15 min.
+//   - s = vatios medios subiendo, h = pulso medio subiendo, t = segundos subiendo.
+//   - Una mitad con menos de 20 min de subida no es comparable (null).
+export const SIM_V = 2;
+export function ritmoSubidas(tiempos, vatios, altitud, distancia, pulso) {
   const n = tiempos.length;
   if (n < 2 || [vatios, altitud, distancia].some((x) => !x || x.length !== n)) return null;
-  const dt = (i) => (i + 1 < n ? Math.min(tiempos[i + 1] - tiempos[i], 10) : 1);
-  let total = 0;
-  for (let i = 0; i < n; i++) total += dt(i);
-  const acc = [[0, 0], [0, 0]];
-  let t = 0, j = 0;
-  for (let i = 0; i < n; i++) {
-    const d = dt(i), k = t < total / 2 ? 0 : 1;
-    t += d;
-    if (j < i) j = i;
-    while (j < n - 1 && distancia[j] - distancia[i] < 100) j++;
-    const dd = distancia[j] - distancia[i];
-    if (dd < 80 || (altitud[j] - altitud[i]) / dd < 0.03) continue;
-    acc[k][0] += d; acc[k][1] += (Number(vatios[i]) || 0) * d;
+  const conFc = Array.isArray(pulso) && pulso.length === n;
+  const W = [], F = [], A = [], D = [];
+  for (let i = 1; i < n; i++) {
+    const dt = tiempos[i] - tiempos[i - 1];
+    const vel = dt > 0 ? (distancia[i] - distancia[i - 1]) / dt : 0;
+    const w = Number(vatios[i]) || 0;
+    if (dt > 30 || (vel < 0.5 && !w)) continue;
+    for (let k = 0; k < Math.floor(dt); k++) { W.push(w); F.push(conFc ? Number(pulso[i]) || 0 : 0); A.push(altitud[i]); D.push(distancia[i]); }
   }
-  const med = ([s, w]) => (s >= 600 ? Math.round(w / s) : null);
-  const out = {s1: med(acc[0]), s2: med(acc[1]), t1: Math.round(acc[0][0]), t2: Math.round(acc[1][0])};
+  const m = W.length;
+  if (m < 1800) return null;
+  const movil = (xs) => { const out = new Float64Array(xs.length); let s = 0; for (let i = 0; i < xs.length; i++) { s += xs[i]; if (i >= 30) s -= xs[i - 30]; out[i] = s / Math.min(i + 1, 30); } return out; };
+  const p30 = movil(W), f30 = movil(F);
+  const mitad = Math.floor(m / 2), acc = [[0, 0, 0], [0, 0, 0]];
+  for (let i = 900; i < m; i++) {
+    const a = Math.max(0, i - 30), b = Math.min(m - 1, i + 30), dd = D[b] - D[a];
+    const pend = dd > 20 ? (A[b] - A[a]) / dd * 100 : 0;
+    if (pend > 3 && p30[i] > 100 && (!conFc || f30[i] > 60)) { const k = i < mitad ? 0 : 1; acc[k][0]++; acc[k][1] += p30[i]; acc[k][2] += f30[i]; }
+  }
+  const med = ([s, w]) => (s >= 1200 ? Math.round(w / s) : null);
+  const fc = ([s, , h]) => (conFc && s >= 1200 ? Math.round(h / s) : null);
+  const out = {s1: med(acc[0]), s2: med(acc[1]), h1: fc(acc[0]), h2: fc(acc[1]), t1: acc[0][0], t2: acc[1][0]};
   return out.s1 == null && out.s2 == null ? null : out;
 }

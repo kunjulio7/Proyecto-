@@ -27,7 +27,7 @@
   P.cifrarSens = cifrarSens;
 
   // "AAAA-MM-DD | piernas 2 · energía 5 · dormí 7 h · sueño 6 · hc 300 g"
-  P.textoSens = ({dia, piernas, energia, sueno, horas, hc}) => {
+  P.textoSens = ({dia, piernas, energia, sueno, horas, hc, estomago}) => {
     const partes = [];
     if (piernas) partes.push(`piernas ${piernas}`);
     if (energia) partes.push(`energía ${energia}`);
@@ -35,6 +35,7 @@
     if (horas) partes.push(`dormí ${String(horas).replace(',', '.')} h`);
     if (sueno) partes.push(`sueño ${sueno}`);
     if (hc) partes.push(`hc ${Math.round(Number(String(hc).replace(',', '.')))} g`);
+    if (estomago !== '' && estomago != null) partes.push(`estómago ${estomago}`);
     return `${dia} | ${partes.join(' · ')}`;
   };
 
@@ -95,11 +96,9 @@
     if (!t || !cfg || cfg.token === t) return true;
     try { await P.guardarTokenGithub(cfg.repo, cfg.pub, t); cfg.token = t; return true; } catch { return false; }
   };
-  for (const id of ['sens-piernas', 'sens-energia', 'sens-sueno']) {
-    const s = $(id);
-    s.append(new Option('—', ''));
-    for (let i = 10; i >= 1; i--) s.append(new Option(String(i), String(i)));
-  }
+  const opciones = (s, min) => { s.append(new Option('—', '')); for (let i = 10; i >= min; i--) s.append(new Option(String(i), String(i))); };
+  for (const id of ['sens-piernas', 'sens-energia', 'sens-sueno']) opciones($(id), 1);
+  opciones($('sens-estomago'), 0);
   const msg = (t, mal) => { $('sens-msg').textContent = t; $('sens-msg').classList.toggle('pe-bad', !!mal); };
   const vista = () => {
     const hay = !!store.get();
@@ -127,24 +126,31 @@
     if (!a) return null;
     const dia = a.fecha.slice(0, 10);
     const n = (window.dash.data('sensaciones')?.data || []).find((s) => s.id === a.id) || {};
-    const g = recienGuardado.get(dia) ?? n.hc_g ?? (n.hc_gh ? Math.round(n.hc_gh * a.horas) : null);
+    const g = recienGuardado.get(dia)?.hc ?? n.hc_g ?? (n.hc_gh ? Math.round(n.hc_gh * a.horas) : null);
+    const est = recienGuardado.get(dia)?.estomago ?? n.estomago ?? null;
     const box = P.nodo('form', 'pe-hc');
     box.append(P.nodo('p', 'pe-eyebrow', 'Hidratos de tu última salida'));
-    box.append(P.nodo('p', 'pe-s', `${a.nombre} · ${String(Math.round(a.horas * 10) / 10).replace('.', ',')} h${g ? ` · apuntado: ${g} g (${Math.round(g / a.horas)} g/h)` : ''}`));
+    box.append(P.nodo('p', 'pe-s', `${a.nombre} · ${String(Math.round(a.horas * 10) / 10).replace('.', ',')} h${g ? ` · apuntado: ${g} g (${Math.round(g / a.horas)} g/h)` : ''}${est != null ? ` · estómago ${est}/10` : ''}`));
     const fila = P.nodo('div', 'pe-hc-fila');
     const inp = document.createElement('input');
-    Object.assign(inp, {type: 'number', inputMode: 'numeric', min: 20, max: 3000, step: 5, placeholder: 'gramos, p. ej. 300', required: true});
+    Object.assign(inp, {type: 'number', inputMode: 'numeric', min: 20, max: 3000, step: 5, placeholder: 'gramos, p. ej. 300'});
     inp.setAttribute('aria-label', 'Gramos de hidratos de la salida');
+    const sel = document.createElement('select');
+    sel.className = 'dash-select';
+    sel.setAttribute('aria-label', 'Cómo te sentó al estómago (10 = perfecto)');
+    sel.append(new Option('Estómago', ''));
+    for (let i = 10; i >= 0; i--) sel.append(new Option(`${i}${i === 10 ? ' · perfecto' : i === 0 ? ' · fatal' : ''}`, String(i)));
     const btn = P.nodo('button', 'pe-btn', g ? 'Cambiar' : 'Guardar');
     btn.type = 'submit';
-    fila.append(inp, btn);
+    fila.append(inp, sel, btn);
     const m = P.nodo('p', 'pe-s pe-msg', '');
     m.setAttribute('role', 'status');
     box.append(fila, m);
     box.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const v = Number(inp.value);
-      if (!(v >= 20 && v <= 3000)) { m.textContent = 'Pon los gramos totales de la salida, entre 20 y 3000.'; return; }
+      const v = inp.value === '' ? null : Number(inp.value), e2 = sel.value;
+      if (v == null && e2 === '') { m.textContent = 'Pon los gramos de la salida, cómo te sentó al estómago o las dos cosas.'; return; }
+      if (v != null && !(v >= 20 && v <= 3000)) { m.textContent = 'Pon los gramos totales de la salida, entre 20 y 3000.'; return; }
       if (!cfg || !cfg.pub || !cfg.repo) { m.textContent = 'Todavía no se puede guardar desde aquí: recarga el panel.'; return; }
       if (!store.get()) {
         m.textContent = 'Falta el token de GitHub en este navegador. Pégalo una vez en «Anotar cómo estás».';
@@ -152,12 +158,12 @@
       }
       btn.disabled = true; m.textContent = 'Guardando…';
       try {
-        const texto = P.textoSens({dia, hc: v});
+        const texto = P.textoSens({dia, hc: v ?? '', estomago: e2});
         await guardarEnGithub(cfg.repo, store.get(), await cifrarSens(cfg.pub, texto));
         if (cfg.pub_claude) { try { await guardarHcClaude(cfg.repo, store.get(), await cifrarSens(cfg.pub_claude, texto)); } catch { /* la nota ya está guardada */ } }
-        recienGuardado.set(dia, v);
-        m.textContent = `Guardado: ${v} g, unos ${Math.round(v / a.horas)} g/h. En unos minutos sale en el panel.`;
-        inp.value = ''; btn.textContent = 'Cambiar';
+        recienGuardado.set(dia, {hc: v ?? g, estomago: e2 === '' ? est : Number(e2)});
+        m.textContent = `Guardado${v != null ? `: ${v} g, unos ${Math.round(v / a.horas)} g/h` : ''}${e2 !== '' ? `${v != null ? ',' : ':'} estómago ${e2}/10` : ''}. En unos minutos sale en el panel.`;
+        inp.value = ''; sel.value = ''; btn.textContent = 'Cambiar';
       } catch (err) {
         m.textContent = err.message === 'token' ? 'GitHub no acepta el token (¿caducado?). Cámbialo en «Anotar cómo estás».' : 'No se pudo guardar. Revisa la conexión y vuelve a intentarlo.';
       } finally { btn.disabled = false; }
@@ -182,19 +188,19 @@
   });
   $('sens-anotar').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const v = {dia: $('sens-dia').value, piernas: $('sens-piernas').value, energia: $('sens-energia').value, sueno: $('sens-sueno').value, horas: $('sens-horas').value, hc: $('sens-hc').value};
+    const v = {dia: $('sens-dia').value, piernas: $('sens-piernas').value, energia: $('sens-energia').value, sueno: $('sens-sueno').value, horas: $('sens-horas').value, hc: $('sens-hc').value, estomago: $('sens-estomago').value};
     if (v.hc && !(Number(v.hc) >= 20 && Number(v.hc) <= 3000)) { msg('Los hidratos van en gramos totales de la salida, entre 20 y 3000.', true); return; }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(v.dia) || !(v.piernas || v.energia || v.sueno || v.hc)) { msg('Elige el día y al menos una nota.', true); return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v.dia) || !(v.piernas || v.energia || v.sueno || v.hc || v.estomago)) { msg('Elige el día y al menos una nota.', true); return; }
     const btn = e.submitter || $('sens-anotar').querySelector('button');
     btn.disabled = true; msg('Guardando…');
     try {
       await guardarEnGithub(cfg.repo, store.get(), await cifrarSens(cfg.pub, P.textoSens(v)));
-      if (v.hc && cfg.pub_claude) {
-        try { await guardarHcClaude(cfg.repo, store.get(), await cifrarSens(cfg.pub_claude, P.textoSens({dia: v.dia, hc: v.hc}))); } catch { /* la nota ya está guardada */ }
+      if ((v.hc || v.estomago) && cfg.pub_claude) {
+        try { await guardarHcClaude(cfg.repo, store.get(), await cifrarSens(cfg.pub_claude, P.textoSens({dia: v.dia, hc: v.hc, estomago: v.estomago}))); } catch { /* la nota ya está guardada */ }
       }
       msg('Guardado. Aparecerá en el gráfico en unos minutos, cuando termine la publicación.');
       compartirToken();
-      for (const id of ['sens-piernas', 'sens-energia', 'sens-sueno', 'sens-horas', 'sens-hc']) $(id).value = '';
+      for (const id of ['sens-piernas', 'sens-energia', 'sens-sueno', 'sens-horas', 'sens-hc', 'sens-estomago']) $(id).value = '';
     } catch (err) {
       msg(err.message === 'token' ? 'GitHub no acepta el token (¿caducado?). Bórralo y pega uno nuevo.'
         : err.message === 'permiso' ? 'El token no tiene permiso de escritura en el repositorio del panel.'

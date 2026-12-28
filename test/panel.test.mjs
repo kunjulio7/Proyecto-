@@ -472,3 +472,14 @@ test('hidratos: g/h de cada salida frente al objetivo de su época', () => {
   assert.deepEqual([...D[0].obj], [65, 70]);
   assert.equal(panel('2026-12-28T12:00:00', {...base, actividades: acts}).data('hidratos').data, null);
 });
+
+test('simulacros: techo de ritmo al 72–75 % del FTP y control por mitades', () => {
+  const acts = [act('f1', '2026-12-26T08:00:00', {horas: 4.7})];
+  const detalles = [{id: 'f1', fecha: '2026-12-26T08:00:00', sim: {s1: 295, s2: 211, h1: 150, h2: 148}}];
+  const D = panel('2026-12-28T12:00:00', {...base, zonas: [{ftp: 325}], actividades: acts, detalles}).data('simulacros').data;
+  const r = D.filas[0];
+  assert.deepEqual([...r.techo], [234, 244]);
+  assert.equal(r.caida, 28); assert.equal(r.caidaLat, 28); assert.equal(r.control, 'rojo');
+  const ok = panel('2026-12-28T12:00:00', {...base, zonas: [{ftp: 325}], actividades: acts, detalles: [{...detalles[0], sim: {s1: 240, s2: 236, h1: 150, h2: 151}}]}).data('simulacros').data.filas[0];
+  assert.equal(ok.ritmo, 5); assert.equal(ok.control, 'verde');
+});
