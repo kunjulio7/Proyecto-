@@ -59,8 +59,9 @@
         const W = Number(svg.attr('width')) || 300;
         if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') {
           ev.preventDefault();
-          px = Math.max(0, Math.min(W, (px ?? W / 2) + (ev.key === 'ArrowRight' ? 1 : -1) * Math.max(6, W / 40)));
-          f(px, 0);
+          const paso = ev.key === 'ArrowRight' ? 1 : -1;
+          px = Math.max(0, Math.min(W, (px ?? W / 2) + paso * Math.max(6, W / 40)));
+          f(px, null, paso);
         } else if (ev.key === 'Escape') ocultar();
       })
       .on('blur', ocultar);
@@ -687,12 +688,28 @@
     svg.append('g').selectAll('circle').data(rows).join('circle').attr('cx', (r) => x(r.d)).attr('cy', (r) => yS(r.dec)).attr('r', (r) => 2.5 + Math.min(4, r.horas / 1.5))
       .style('fill', (r) => (r.dec <= 5 ? 'var(--ok)' : r.dec <= 10 ? 'var(--warn)' : 'var(--bad)')).style('fill-opacity', 0.75);
     ejeX(svg, d3.utcMonth.range(x.domain()[0], x.domain()[1]).filter((d, i) => W >= 560 || i % 2 === 0), (d) => x(d) + 2, H - 6, (d) => MES[d.getUTCMonth()], 'start');
+    // Salida elegida: anillo alrededor de su punto.
+    const sel = svg.append('circle').attr('r', 9).style('fill', 'none').style('stroke', 'var(--fg)').style('stroke-width', 2).attr('opacity', 0).style('pointer-events', 'none');
     el.replaceChildren(svg.node());
     const t = tipDe(el);
-    interactivo(svg, t, (px) => {
-      const r = rows.reduce((b, q) => (Math.abs(x(q.d) - px) < Math.abs(x(b.d) - px) ? q : b), rows[0]);
-      tipVer(t, el, x(r.d), mg.t, r.nombre, [[null, P.fFecha(r.d), `${P.f1(r.horas)} h`], [null, 'Desacoplamiento', `${P.f1(r.dec)} %`], [null, 'NP', r.np ? `${r.np} W` : '—']]);
+    // Se elige el punto más cercano en las dos direcciones (no solo por la fecha), así se
+    // distinguen dos salidas de la misma semana. Con las flechas se pasa de salida en salida.
+    const orden = [...rows].sort((a, b) => a.d - b.d);
+    let actual = null;
+    const ver = (r) => {
+      actual = r;
+      sel.attr('cx', x(r.d)).attr('cy', yS(r.dec)).attr('opacity', 1);
+      tipVer(t, el, x(r.d), Math.max(mg.t, yS(r.dec) - 12), r.nombre, [[null, P.fFecha(r.d), `${P.f1(r.horas)} h`], [null, 'Desacoplamiento', `${P.f1(r.dec)} %`], [null, 'NP', r.np ? `${r.np} W` : '—']]);
+    };
+    interactivo(svg, t, (px, py, tecla) => {
+      if (tecla) {
+        const i = actual ? orden.indexOf(actual) : tecla > 0 ? -1 : orden.length;
+        return ver(orden[Math.max(0, Math.min(orden.length - 1, i + tecla))]);
+      }
+      const d2 = (q) => (x(q.d) - px) ** 2 + (py == null ? 0 : (yS(q.dec) - py) ** 2);
+      ver(rows.reduce((b, q) => (d2(q) < d2(b) ? q : b), rows[0]));
     });
+    svg.on('pointerleave.sel blur.sel', (ev) => { if (ev.type === 'blur' || ev.pointerType === 'mouse') sel.attr('opacity', 0); });
   });
 
   // Mensaje para temporadas sin datos de potencia segundo a segundo.
