@@ -325,6 +325,18 @@ const rutaSensChat = new URL('../plan/sensaciones.cifrado', import.meta.url);
 const sensChat = leerSensacionesChat(clave, existsSync(rutaSensChat) ? readFileSync(rutaSensChat, 'utf8') : '');
 console.log(`Sensaciones del chat: ${sensChat.filas.length} días${sensChat.malas ? `, ${sensChat.malas} líneas sin descifrar` : ''}. Clave pública: ${clavePublica(clave)}`);
 sens.push(...sensChat.filas.filter((s) => s.fecha.slice(0, 10) >= new Date(Date.now() - 56 * 864e5).toISOString().slice(0, 10)));
+// Hidratos de la casilla del formulario: van a la salida más larga de ese día y mandan
+// sobre lo escrito en Strava.
+let hcPuestos = 0;
+for (const {dia, hc_g} of sensChat.hidratos) {
+  let mejor = null;
+  for (const [id, a] of Object.entries(porId)) if (!a.dup && !a.manual && a.fecha?.slice(0, 10) === dia && a.horas > 0 && (!mejor || a.horas > porId[mejor].horas)) mejor = id;
+  if (!mejor) continue;
+  let fila = sens.find((s) => s.id === mejor);
+  if (!fila) sens.push(fila = {id: mejor, fecha: porId[mejor].fecha});
+  delete fila.hc_gh; fila.hc_g = hc_g; hcPuestos++;
+}
+console.log(`Hidratos del formulario: ${hcPuestos} salidas.`);
 sens.sort((a, b) => a.fecha.localeCompare(b.fecha));
 // Token de GitHub del formulario (plan/token.cifrado): va dentro de los datos cifrados
 // con la contraseña, nunca en el log (solo si está o no).

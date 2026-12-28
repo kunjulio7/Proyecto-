@@ -52,7 +52,7 @@ test('token del formulario: se sube cifrado y solo lo lee la contraseña', async
   assert.equal(leerTokenChat('otra', archivo), null);
   assert.equal(leerTokenChat('clave-x', cifrarLinea(clavePublica('clave-x'), 'token | no-es-un-token')), null);
   // Las sensaciones no confunden la línea del token con una nota.
-  assert.deepEqual(leerSensacionesChat('clave-x', archivo), {filas: [], malas: 0});
+  assert.deepEqual(leerSensacionesChat('clave-x', archivo), {filas: [], malas: 0, hidratos: []});
 });
 
 test('lugar del tiempo: cifrado, solo lo lee la contraseña y se valida', () => {
@@ -77,4 +77,12 @@ test('parte del tiempo: resumen del día, mejor franja y avisos', async () => {
   assert.ok(R.mejor.hasta <= 15 && R.mejor.desde >= 9, JSON.stringify(R.mejor));
   assert.equal(R.avisos.length, 3);   // rachas, lluvia y frío
   assert.equal(ctx.window.pe.resumenTiempo(tiempoPrueba('2026-12-15'), '2027-01-01'), null);
+});
+
+test('hidratos del formulario: aparte de las sensaciones, la última del día manda', () => {
+  const pub = clavePublica('clave-x');
+  const ls = ['2026-12-26 | piernas 6 · energía 7', '2026-12-26 | hc 250 g', '2026-12-26 | hc 300 g', '2026-12-27 | sueño 8'].map((t) => cifrarLinea(pub, t)).join('\n');
+  const {filas, hidratos} = leerSensacionesChat('clave-x', ls);
+  assert.deepEqual(hidratos, [{dia: '2026-12-26', hc_g: 300}]);
+  assert.equal(filas.find((f) => f.fecha.startsWith('2026-12-26')).piernas, 6);
 });

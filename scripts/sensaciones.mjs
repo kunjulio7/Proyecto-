@@ -41,10 +41,13 @@ export function leerSensaciones(texto = '') {
 
 // Comida en la salida: "hc 85 g/h", "hidratos: 300 g", "carbs 90g/h". Con g/h queda
 // en hc_gh; con gramos totales, en hc_g (el panel lo divide por las horas).
+// También al revés, como lo apunta Julio: "300 Ch", "290 g de hc", "85 g/h de hidratos".
 const RE_HC = /(?<![\p{L}])(?:hc|hidratos|carbohidratos|carbos?|carbs)\s*[:=\-]?\s*(\d{2,4})\s*(g\s*\/\s*h|gr?\b|gramos)/iu;
+const RE_HC_ANTES = /(?<![\p{L}\d])(\d{2,4})\s*(g\s*\/\s*h|gr?\b|gramos)?\s*(?:de\s+)?(?:ch|hc|hidratos|carbohidratos|carbs)(?![\p{L}])/iu;
 export function leerHidratos(texto = '') {
   const t = String(texto).split(/\r?\n/).filter((l) => !/Intervals\s*icu|ColQuest/iu.test(l)).join('\n');
-  const m = t.match(RE_HC);
+  let m = t.match(RE_HC);
+  if (!m) { m = t.match(RE_HC_ANTES); if (m) m[2] ||= 'g'; }
   if (!m) return null;
   const v = Number(m[1]);
   return /\//.test(m[2]) ? (v >= 10 && v <= 200 ? {hc_gh: v} : null) : (v >= 20 && v <= 3000 ? {hc_g: v} : null);

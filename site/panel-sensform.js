@@ -26,14 +26,15 @@
   }
   P.cifrarSens = cifrarSens;
 
-  // "AAAA-MM-DD | piernas 2 · energía 5 · dormí 7 h · sueño 6"
-  P.textoSens = ({dia, piernas, energia, sueno, horas}) => {
+  // "AAAA-MM-DD | piernas 2 · energía 5 · dormí 7 h · sueño 6 · hc 300 g"
+  P.textoSens = ({dia, piernas, energia, sueno, horas, hc}) => {
     const partes = [];
     if (piernas) partes.push(`piernas ${piernas}`);
     if (energia) partes.push(`energía ${energia}`);
     // Las horas antes que la nota de sueño: el lector se queda con la primera nota sin unidad.
     if (horas) partes.push(`dormí ${String(horas).replace(',', '.')} h`);
     if (sueno) partes.push(`sueño ${sueno}`);
+    if (hc) partes.push(`hc ${Math.round(Number(String(hc).replace(',', '.')))} g`);
     return `${dia} | ${partes.join(' · ')}`;
   };
 
@@ -127,15 +128,16 @@
   });
   $('sens-anotar').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const v = {dia: $('sens-dia').value, piernas: $('sens-piernas').value, energia: $('sens-energia').value, sueno: $('sens-sueno').value, horas: $('sens-horas').value};
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(v.dia) || !(v.piernas || v.energia || v.sueno)) { msg('Elige el día y al menos una nota.', true); return; }
+    const v = {dia: $('sens-dia').value, piernas: $('sens-piernas').value, energia: $('sens-energia').value, sueno: $('sens-sueno').value, horas: $('sens-horas').value, hc: $('sens-hc').value};
+    if (v.hc && !(Number(v.hc) >= 20 && Number(v.hc) <= 3000)) { msg('Los hidratos van en gramos totales de la salida, entre 20 y 3000.', true); return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v.dia) || !(v.piernas || v.energia || v.sueno || v.hc)) { msg('Elige el día y al menos una nota.', true); return; }
     const btn = e.submitter || $('sens-anotar').querySelector('button');
     btn.disabled = true; msg('Guardando…');
     try {
       await guardarEnGithub(cfg.repo, store.get(), await cifrarSens(cfg.pub, P.textoSens(v)));
       msg('Guardado. Aparecerá en el gráfico en unos minutos, cuando termine la publicación.');
       compartirToken();
-      for (const id of ['sens-piernas', 'sens-energia', 'sens-sueno', 'sens-horas']) $(id).value = '';
+      for (const id of ['sens-piernas', 'sens-energia', 'sens-sueno', 'sens-horas', 'sens-hc']) $(id).value = '';
     } catch (err) {
       msg(err.message === 'token' ? 'GitHub no acepta el token (¿caducado?). Bórralo y pega uno nuevo.'
         : err.message === 'permiso' ? 'El token no tiene permiso de escritura en el repositorio del panel.'

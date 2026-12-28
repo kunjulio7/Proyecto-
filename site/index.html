@@ -192,7 +192,7 @@
           <h2 class="pe-h2">Sensaciones y carga</h2>
           <p class="pe-sub">Lo que anotas en Strava o aquí frente a la carga de cada día, últimas 8 semanas.</p>
         </div>
-        <div class="pe-legend pe-legend-head"><span style="--sw:var(--ref)">Carga (TSS)</span><span style="--sw:var(--c-fatiga)">RPE</span><span style="--sw:var(--c-forma)">Piernas</span><span style="--sw:var(--cat-4)">Sueño</span></div>
+        <div class="pe-legend pe-legend-head"><span style="--sw:var(--ref)">Carga (TSS)</span><span style="--sw:var(--c-forma)">Piernas</span><span style="--sw:var(--c-fatiga)">Energía</span><span style="--sw:var(--cat-4)">Sueño</span></div>
       </div>
       <div class="pe-stats3" data-draw="sens_tiles"></div>
       <div class="pe-alertas" data-draw="sens_alertas" hidden></div>
@@ -205,6 +205,7 @@
           <label class="pe-field"><span>Energía (10 = a tope)</span><select class="dash-select" id="sens-energia"></select></label>
           <label class="pe-field"><span>Sueño (10 = genial)</span><select class="dash-select" id="sens-sueno"></select></label>
           <label class="pe-field"><span>Horas dormidas (opcional)</span><input id="sens-horas" type="number" inputmode="decimal" min="2" max="14" step="0.5"></label>
+          <label class="pe-field"><span>Hidratos de la salida, g (opcional)</span><input id="sens-hc" type="number" inputmode="numeric" min="20" max="3000" step="5" placeholder="p. ej. 300"></label>
           <button class="pe-btn" type="submit">Guardar</button>
         </form>
         <form id="sens-token" class="pe-sensform-grid" hidden>

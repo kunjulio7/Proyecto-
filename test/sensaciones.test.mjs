@@ -28,3 +28,12 @@ test('usa el esfuerzo percibido de Strava solo si no lo has escrito', () => {
   assert.deepEqual(sensaciones('piernas 5', null), {piernas: 5});
   assert.equal(sensaciones('', null), null);
 });
+
+test('hidratos con el número delante, como en Strava («300 Ch»)', async () => {
+  const {leerHidratos} = await import('../scripts/sensaciones.mjs');
+  assert.deepEqual(leerHidratos('300 Ch'), {hc_g: 300});
+  assert.deepEqual(leerHidratos('Fondo bueno, 290 g de hc'), {hc_g: 290});
+  assert.deepEqual(leerHidratos('85 g/h de hidratos'), {hc_gh: 85});
+  assert.deepEqual(leerHidratos('hc 300 g'), {hc_g: 300});
+  assert.equal(leerHidratos('3 x 15 ch'), null);
+});
