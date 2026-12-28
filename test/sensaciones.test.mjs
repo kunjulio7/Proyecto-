@@ -37,3 +37,8 @@ test('hidratos con el número delante, como en Strava («300 Ch»)', async () =>
   assert.deepEqual(leerHidratos('hc 300 g'), {hc_g: 300});
   assert.equal(leerHidratos('3 x 15 ch'), null);
 });
+
+test('estómago de 0 a 10', () => {
+  assert.equal(leerSensaciones('estómago 0').estomago, 0);
+  assert.equal(leerSensaciones('Fondo bueno, estomago 8/10').estomago, 8);
+});

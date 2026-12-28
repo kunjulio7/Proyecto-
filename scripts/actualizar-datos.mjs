@@ -18,7 +18,7 @@ import {writeFileSync, readFileSync, existsSync, mkdirSync} from 'node:fs';
 import {join, dirname} from 'node:path';
 import {cifrar, cifrarPanel, descifrar, aColumnas, deColumnas} from './cifrado.mjs';
 import {necesita, pedirToken, leerRefreshToken, guardarRefreshToken, api, uso, quedaTiempo, LimiteStrava} from './strava.mjs';
-import {curvaPotencia, potenciaNormalizada, tiempoEnZonas, zonasPotencia, desacoplamiento, durabilidad, ritmoSubidas} from './analisis.mjs';
+import {curvaPotencia, potenciaNormalizada, tiempoEnZonas, zonasPotencia, desacoplamiento, durabilidad, ritmoSubidas, SIM_V} from './analisis.mjs';
 import {notas, leerPuesto} from './carreras.mjs';
 import {sensaciones} from './sensaciones.mjs';
 import {clavePublica, leerLugarChat, leerSensacionesChat, leerTokenChat, leerGuiasChat, leerEntrenadorChat} from './sensaciones-chat.mjs';
@@ -32,7 +32,7 @@ const salida = process.argv[2] || 'dist';
 const CACHE_FILE = process.env.CACHE_FILE || '.cache/strava.enc.json';
 const REPO = process.env.GITHUB_REPOSITORY || 'local';
 const DIAS_SEGMENTOS = 60;      // logros de segmentos de los últimos 60 días
-const SIM_H = 4;                // salidas de 4 h o más: se evalúan como simulacro (ritmo y comida)
+const SIM_H = 3.5;              // salidas de 3,5 h o más: fondos (ritmo por mitades y comida), como el control semanal
 const DIAS_NOTAS = 42;          // sensaciones de la descripción: últimas 6 semanas
 const MAX_DETALLES = Number(process.env.MAX_DETALLES || 400); // peticiones de detalle por ejecución
 const MAX_CLIMA = 150;          // consultas de clima por ejecución (Open-Meteo, no Strava)
@@ -204,7 +204,7 @@ for (const a of actividades) {
   // FTP), para que el tiempo en cada zona se calcule con las zonas nuevas.
   const det = cache.detalles[a.id];
   // Las salidas largas con potencia leídas antes de medir la durabilidad se vuelven a pedir una vez.
-  const sinDur = det && ((det.dur === undefined && a.w && a.w * a.horas * 3.6 >= 1800) || (det.sim === undefined && a.w && a.horas >= SIM_H));
+  const sinDur = det && ((det.dur === undefined && a.w && a.w * a.horas * 3.6 >= 1800) || (det.simv !== SIM_V && a.w && a.horas >= SIM_H));
   // Con potenciómetro pero sin normalizada de Strava (pasa en algunas salidas de MTB): se
   // vuelve a pedir una vez para calcularla del stream; si no, la carga saldría del pulso.
   const sinNp = det && a.np == null && det.curva && det.np === undefined;
@@ -234,12 +234,12 @@ try {
         if (e.status !== 404) errores++;
       }
       const tiempo = s.time?.data || [];
-      const det = {v: DETALLE, dur: null, sim: null, ...(zonasKey ? {zz: zonasKey} : {})};
+      const det = {v: DETALLE, dur: null, sim: null, ...(t.a.horas >= SIM_H ? {simv: SIM_V} : {}), ...(zonasKey ? {zz: zonasKey} : {})};
       if (s.watts?.data?.length) {
         det.curva = curvaPotencia(tiempo, s.watts.data);
         if (t.a.np == null) { const p = potenciaNormalizada(tiempo, s.watts.data); det.np = p?.np ?? null; det.w = p?.w ?? null; }
         det.dur = durabilidad(tiempo, s.watts.data);
-        if (t.a.horas >= SIM_H && s.altitude?.data?.length) det.sim = ritmoSubidas(tiempo, s.watts.data, s.altitude.data, s.distance?.data);
+        if (t.a.horas >= SIM_H && s.altitude?.data?.length) det.sim = ritmoSubidas(tiempo, s.watts.data, s.altitude.data, s.distance?.data, s.heartrate?.data);
         if (zonasW.length) det.zw = tiempoEnZonas(tiempo, s.watts.data, zonasW);
         if (s.heartrate?.data?.length) det.dec = desacoplamiento(tiempo, s.watts.data, s.heartrate.data);
       }
@@ -328,13 +328,15 @@ sens.push(...sensChat.filas.filter((s) => s.fecha.slice(0, 10) >= new Date(Date.
 // Hidratos de la casilla del formulario: van a la salida más larga de ese día y mandan
 // sobre lo escrito en Strava.
 let hcPuestos = 0;
-for (const {dia, hc_g} of sensChat.hidratos) {
+for (const {dia, hc_g, estomago} of sensChat.hidratos) {
   let mejor = null;
   for (const [id, a] of Object.entries(porId)) if (!a.dup && !a.manual && a.fecha?.slice(0, 10) === dia && a.horas > 0 && (!mejor || a.horas > porId[mejor].horas)) mejor = id;
   if (!mejor) continue;
   let fila = sens.find((s) => s.id === mejor);
   if (!fila) sens.push(fila = {id: mejor, fecha: porId[mejor].fecha});
-  delete fila.hc_gh; fila.hc_g = hc_g; hcPuestos++;
+  if (hc_g) { delete fila.hc_gh; fila.hc_g = hc_g; }
+  if (estomago != null) fila.estomago = estomago;
+  hcPuestos++;
 }
 console.log(`Hidratos del formulario: ${hcPuestos} salidas.`);
 // Clave pública de Claude para la copia de los hidratos (no es secreta).

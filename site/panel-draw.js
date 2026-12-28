@@ -712,6 +712,9 @@
     svg.append('rect').attr('x', mg.l).attr('width', W - mg.l - mg.r).attr('y', yS(5)).attr('height', Math.max(0, yS(Math.max(yS.domain()[0], -100)) - yS(5))).style('fill', 'var(--ok)').style('fill-opacity', 0.07);
     svg.append('line').attr('x1', mg.l).attr('x2', W - mg.r).attr('y1', yS(5)).attr('y2', yS(5)).style('stroke', 'var(--ok)').style('stroke-dasharray', '4 4');
     svg.append('text').attr('class', 'halo').attr('x', W - mg.r).attr('y', yS(5) - 5).attr('text-anchor', 'end').text('5 %: buena base');
+    // El signo, a la vista: arriba, el pulso se dispara para los mismos vatios.
+    svg.append('text').attr('class', 'halo').attr('x', mg.l + 4).attr('y', mg.t + 10).text('↑ peor: el pulso sube para los mismos vatios');
+    svg.append('text').attr('class', 'halo').attr('x', mg.l + 4).attr('y', H - mg.b - 6).text('↓ mejor');
     svg.append('g').selectAll('circle').data(rows).join('circle').attr('cx', (r) => x(r.d)).attr('cy', (r) => yS(r.dec)).attr('r', (r) => 2.5 + Math.min(4, r.horas / 1.5))
       .style('fill', (r) => (r.dec <= 5 ? 'var(--ok)' : r.dec <= 10 ? 'var(--warn)' : 'var(--bad)')).style('fill-opacity', 0.75);
     ejeX(svg, d3.utcMonth.range(x.domain()[0], x.domain()[1]).filter((d, i) => W >= 560 || i % 2 === 0), (d) => x(d) + 2, H - 6, (d) => MES[d.getUTCMonth()], 'start');
@@ -852,7 +855,7 @@
   const simCls = (p) => (p == null ? '' : p >= 4 ? 'pe-ok' : p >= 2.5 ? 'pe-warn' : 'pe-bad');
   P.fraseRitmo = (r) => {
     if (r.s1 == null) return 'Ritmo: sin subidas largas en la primera mitad.';
-    const [lo, hi] = P.GIGANTE.techo;
+    const [lo, hi] = r.techo || P.GIGANTE.techo;
     const base = r.s1 <= hi ? `${r.s1} W en las subidas de la primera mitad: dentro del techo (${lo}–${hi} W).` : `${r.s1} W en las subidas de la primera mitad: ${r.s1 - hi} W por encima del techo (${lo}–${hi} W).`;
     return `Ritmo: ${base}${r.caida != null ? r.caida > 15 ? ` Al final bajaste un ${r.caida} %: te fundiste.` : r.caida > 8 ? ` Al final bajaste un ${r.caida} %.` : ' Aguantaste hasta el final.' : ''}`;
   };
@@ -861,6 +864,51 @@
     if (r.hc == null) return 'Comida: sin anotar. Apunta los gramos en «Hoy» o en Strava («300 Ch»).';
     return `Comida: ${r.hc} g/h${r.hc >= lo ? ` (objetivo de ese mes ${lo}–${hi}). Bien.` : `. Te faltan ${lo - r.hc} g/h para el objetivo de ese mes (${lo}–${hi}).`}`;
   };
+  // Aguante en los fondos: vatios subiendo en la 1ª mitad (hueco) y en la 2ª (lleno).
+  // Si la línea baja, te apagaste; el color es el del control semanal.
+  const CTRL = {verde: 'var(--ok)', amarillo: 'var(--warn)', rojo: 'var(--bad)'};
+  const pctTxt = (c) => (c == null ? '—' : c > 0 ? `cae un ${c} %` : c < 0 ? `sube un ${-c} %` : 'igual');
+  dash.draw('mitades', (el) => {
+    const D = dash.data('simulacros').data;
+    const rows = (D?.filas || []).filter((r) => r.s1 != null && r.s2 != null).map((r) => ({...r, d: P.parse(r.fecha)})).sort((a, b) => a.d - b.d);
+    if (!rows.length) return nada(el, 'Aún no hay fondos de 3,5 h o más con 20 min de subida en cada mitad. Saldrán aquí tras el próximo.');
+    const W = el.clientWidth, H = alto(el, 220), mg = {t: 14, r: 10, b: 24, l: 40};
+    const [vIni, vFin] = P.ventanaLargas();
+    const ini = P.parse(vIni), fin = new Date(P.parse(vFin).getTime() + 864e5);
+    const x = d3.scaleUtc([ini, fin], [mg.l, W - mg.r]);
+    const lo = d3.min(rows, (r) => Math.min(r.s1, r.s2, r.techo[0])), hi = d3.max(rows, (r) => Math.max(r.s1, r.s2, r.techo[1]));
+    const y = d3.scaleLinear([lo - 10, hi + 10], [H - mg.b, mg.t]).nice();
+    const svg = svgDe(W, H, 'Vatios subiendo en la primera y la segunda mitad de cada fondo');
+    rejilla(svg, y, y.ticks(4), mg.l, W - mg.r, (d) => d + ' W');
+    const u = rows[rows.length - 1];
+    svg.append('rect').attr('x', mg.l).attr('width', W - mg.l - mg.r).attr('y', y(u.techo[1])).attr('height', y(u.techo[0]) - y(u.techo[1])).style('fill', 'var(--ok)').style('fill-opacity', 0.1);
+    const g = svg.append('g');
+    for (const r of rows) {
+      const c = CTRL[r.control] || 'var(--ref)', cx = x(r.d);
+      g.append('line').attr('x1', cx).attr('x2', cx).attr('y1', y(r.s1)).attr('y2', y(r.s2)).style('stroke', c).style('stroke-width', 3).style('stroke-linecap', 'round');
+      g.append('circle').attr('cx', cx).attr('cy', y(r.s1)).attr('r', 4.5).style('fill', 'var(--panel)').style('stroke', c).style('stroke-width', 2);
+      g.append('circle').attr('cx', cx).attr('cy', y(r.s2)).attr('r', 4.5).style('fill', c);
+    }
+    ejeX(svg, d3.utcMonth.range(ini, fin).filter((d, i) => W >= 560 || i % 2 === 0), (d) => x(d) + 2, H - 6, (d) => MES[d.getUTCMonth()], 'start');
+    svg.append('line').attr('class', 'guide').attr('y1', mg.t).attr('y2', H - mg.b).attr('opacity', 0);
+    el.replaceChildren(svg.node());
+    const t = tipDe(el);
+    interactivo(svg, t, (px) => {
+      const r = rows.reduce((b, q) => (Math.abs(x(q.d) - px) < Math.abs(x(b.d) - px) ? q : b), rows[0]);
+      svg.select('.guide').attr('x1', x(r.d)).attr('x2', x(r.d)).attr('opacity', 1);
+      tipVer(t, el, x(r.d), mg.t, r.nombre, [[null, P.fFecha(r.d), `${P.f1(r.horas)} h`], [null, '1ª mitad subiendo', `${r.s1} W${r.h1 ? ` · ${r.h1} ppm` : ''}`], [null, '2ª mitad subiendo', `${r.s2} W${r.h2 ? ` · ${r.h2} ppm` : ''}`],
+        [CTRL[r.control], 'Vatios', pctTxt(r.caida)], [CTRL[r.control], 'Vatios por latido', pctTxt(r.caidaLat)]]);
+    });
+  });
+  dash.draw('mitades_nota', (el) => {
+    const D = dash.data('simulacros').data;
+    const rows = (D?.filas || []).filter((r) => r.control);
+    if (!rows.length) { el.textContent = ''; return; }
+    const u = rows[0], n = {verde: 0, amarillo: 0, rojo: 0};
+    for (const r of rows) n[r.control]++;
+    el.textContent = `Último fondo (${P.fFecha(P.parse(u.fecha))}): en la 2ª mitad los vatios subiendo ${pctTxt(u.caida)} y los vatios por latido ${pctTxt(u.caidaLat)} → ${u.control}. Verde si ninguno cae más del 5 %, amarillo hasta el 10 %, rojo si cae más. ${n.verde} verdes, ${n.amarillo} amarillos y ${n.rojo} rojos. El círculo hueco es la 1ª mitad y el lleno la 2ª: si la línea baja, te apagaste al final.`;
+  });
+
   // Comida en las salidas: g/h de cada salida frente al objetivo de su época.
   dash.draw('hidratos', (el) => {
     const R = dash.data('hidratos').data;
@@ -883,11 +931,12 @@
       const [lo, hi] = P.hcObjetivo(cortes[i].toISOString().slice(0, 10));
       svg.append('rect').attr('x', x(cortes[i])).attr('width', Math.max(0, x(cortes[i + 1]) - x(cortes[i]))).attr('y', y(hi)).attr('height', y(lo) - y(hi)).style('fill', 'var(--ok)').style('fill-opacity', 0.14);
     }
-    const ult = rows[rows.length - 1];
-    svg.append('text').attr('class', 'halo').attr('x', W - mg.r).attr('y', y(ult.obj[1]) - 5).attr('text-anchor', 'end').text(`objetivo ${ult.obj[0]}–${ult.obj[1]} g/h`);
     const bw = Math.max(4, Math.min(12, (W - mg.l - mg.r) / 60));
     svg.append('g').selectAll('rect').data(rows).join('rect').attr('x', (r) => x(r.d) - bw / 2).attr('width', bw).attr('y', (r) => y(r.gh)).attr('height', (r) => y(0) - y(r.gh)).attr('rx', 1.5)
       .style('fill', (r) => (r.gh >= r.obj[0] ? 'var(--ok)' : r.gh >= r.obj[0] - 10 ? 'var(--warn)' : 'var(--bad)'));
+    // Estómago encima de cada barra: el número, en rojo si te sentó mal (5 o menos).
+    svg.append('g').selectAll('text').data(rows.filter((r) => r.estomago != null)).join('text').attr('class', 'halo').attr('x', (r) => x(r.d)).attr('y', (r) => y(r.gh) - 4).attr('text-anchor', 'middle')
+      .style('font-size', '10px').style('fill', (r) => (r.estomago <= 5 ? 'var(--bad)' : 'currentColor')).text((r) => r.estomago);
     svg.append('line').attr('x1', mg.l).attr('x2', W - mg.r).attr('y1', y(0) + 0.5).attr('y2', y(0) + 0.5).attr('class', 'base');
     ejeX(svg, d3.utcMonth.range(ini, fin), (d) => x(d) + 2, H - 6, (d) => MES[d.getUTCMonth()], 'start');
     svg.append('line').attr('class', 'guide').attr('y1', mg.t).attr('y2', H - mg.b).attr('opacity', 0);
@@ -896,18 +945,18 @@
     interactivo(svg, t, (px) => {
       const r = rows.reduce((b, q) => (Math.abs(x(q.d) - px) < Math.abs(x(b.d) - px) ? q : b), rows[0]);
       svg.select('.guide').attr('x1', x(r.d)).attr('x2', x(r.d)).attr('opacity', 1);
-      tipVer(t, el, x(r.d), mg.t, r.nombre, [[null, P.fFecha(r.d), `${P.f1(r.horas)} h`], [null, 'Hidratos', `${r.g} g · ${r.gh} g/h`], [null, 'Objetivo', `${r.obj[0]}–${r.obj[1]} g/h`]]);
+      tipVer(t, el, x(r.d), mg.t, r.nombre, [[null, P.fFecha(r.d), `${P.f1(r.horas)} h`], [null, 'Hidratos', `${r.g} g · ${r.gh} g/h`], [null, 'Objetivo', `${r.obj[0]}–${r.obj[1]} g/h`], [null, 'Estómago', r.estomago != null ? `${r.estomago} / 10` : 'sin apuntar']]);
     });
   });
   dash.draw('hidratos_nota', (el) => {
     const R = dash.data('hidratos').data;
     if (!R) { el.textContent = ''; return; }
     const u = R[R.length - 1], ult4 = R.slice(-4), m = Math.round(d3.mean(ult4, (r) => r.gh));
-    el.textContent = `Última: ${u.gh} g/h (${u.g} g en ${P.f1(u.horas)} h). Media de las ${ult4.length} últimas: ${m} g/h. Objetivo ahora: ${u.obj[0]}–${u.obj[1]} g/h; 80–90 desde marzo, como en la Gigante.`;
+    el.textContent = `Última: ${u.gh} g/h (${u.g} g en ${P.f1(u.horas)} h). Media de las ${ult4.length} últimas: ${m} g/h. Objetivo ahora: ${u.obj[0]}–${u.obj[1]} g/h; 80–90 desde marzo, como en la Gigante.${(() => { const e = R.filter((r) => r.estomago != null); if (!e.length) return ' Apunta también cómo te sentó al estómago (0–10): así sabremos cuánto toleras, no solo cuánto comes.'; const mal = e.filter((r) => r.estomago <= 5); return ` El número sobre cada barra es el estómago (10 = perfecto).${mal.length ? ` Te sentó mal ${mal.length === 1 ? 'una vez' : `${mal.length} veces`}, la última a ${mal[mal.length - 1].gh} g/h.` : ' Sin problemas de estómago por ahora.'}`; })()}`;
   });
   dash.draw('simulacros', (el) => {
     const D = dash.data('simulacros').data;
-    if (!D) return nada(el, P.year() < new Date().getFullYear() ? sinPotencia('salidas de 4 h o más') : 'Aún no hay salidas de 4 h o más con potencia y altitud en los últimos 12 meses. Aparecerán aquí tras el próximo fondo largo.');
+    if (!D) return nada(el, P.year() < new Date().getFullYear() ? sinPotencia('salidas de 3,5 h o más') : 'Aún no hay salidas de 3,5 h o más con potencia y altitud en los últimos 12 meses. Aparecerán aquí tras el próximo fondo largo.');
     el.replaceChildren();
     const lista = P.nodo('div', 'pe-sim-lista');
     for (const r of D.filas.slice(0, 6)) {

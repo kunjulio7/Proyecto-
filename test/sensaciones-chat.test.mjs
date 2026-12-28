@@ -104,3 +104,14 @@ test('píldoras del entrenador: las dos últimas tandas, la más nueva primero',
   assert.deepEqual(T.map((x) => [x.fecha, x.pildoras.length]), [['2026-12-28', 3], ['2026-12-21', 2]]);
   assert.deepEqual(leerEntrenadorChat('otra', archivo), []);
 });
+
+test('estómago: se junta con los hidratos del día y no borra las sensaciones', async () => {
+  const {leerHidratosClaude} = await import('../scripts/sensaciones-chat.mjs');
+  const pub = clavePublica('clave-x');
+  const ls = ['2026-12-26 | piernas 6 · energía 7', '2026-12-26 | hc 300 g', '2026-12-26 | estómago 4'].map((t) => cifrarLinea(pub, t)).join('\n');
+  const {filas, hidratos} = leerSensacionesChat('clave-x', ls);
+  assert.deepEqual(hidratos, [{dia: '2026-12-26', hc_g: 300, estomago: 4}]);
+  const f = filas.find((x) => x.fecha.startsWith('2026-12-26'));
+  assert.equal(f.piernas, 6); assert.equal(f.animo, 7); assert.equal(f.estomago, 4);
+  assert.deepEqual(leerHidratosClaude('clave-x', ls), [{dia: '2026-12-26', hc_g: 300, estomago: 4}]);
+});

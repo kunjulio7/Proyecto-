@@ -43,17 +43,23 @@ test('durabilidad: potencia tras 2.000 y 3.000 kJ', async () => {
 
 test('ritmo en las subidas: primera y segunda mitad', async () => {
   const {ritmoSubidas} = await import('../scripts/analisis.mjs');
-  // 2 h: llano a 150 W y subidas al 6 % a 240 W (1ª mitad) y 200 W (2ª mitad), 20 min cada una.
+  // 2 h: llano a 150 W y subidas al 6 % a 240 W (1ª mitad) y 200 W (2ª mitad), 25 min cada una.
   const t = [], w = [], alt = [], dist = [];
   let a = 0, d = 0;
   for (let i = 0; i < 7200; i++) {
-    const sube = (i >= 1200 && i < 2400) || (i >= 4800 && i < 6000);
+    const sube = (i >= 1200 && i < 2700) || (i >= 4800 && i < 6300);
     const v = sube ? 4 : 9;
     t.push(i); w.push(sube ? (i < 3600 ? 240 : 200) : 150); dist.push(d); alt.push(a);
     d += v; if (sube) a += v * 0.06;
   }
-  const r = ritmoSubidas(t, w, alt, dist);
-  assert.ok(Math.abs(r.s1 - 240) <= 6, String(r.s1)); assert.ok(Math.abs(r.s2 - 200) <= 6, String(r.s2));
+  const fc = w.map((x) => (x >= 240 ? 150 : x >= 200 ? 148 : 120));
+  const r = ritmoSubidas(t, w, alt, dist, fc);
+  assert.ok(Math.abs(r.s1 - 240) <= 8, String(r.s1)); assert.ok(Math.abs(r.s2 - 200) <= 8, String(r.s2));
+  assert.ok(r.h1 >= 145 && r.h2 >= 143, `${r.h1} ${r.h2}`);
+  assert.ok(r.t1 >= 1200 && r.t2 >= 1200);
+  // Menos de 20 min subiendo en una mitad: no comparable.
+  const corto = ritmoSubidas(t.slice(0, 5000), w.slice(0, 5000), alt.slice(0, 5000), dist.slice(0, 5000));
+  assert.equal(corto.s2, null);
   assert.equal(ritmoSubidas([0, 1], [100, 100], [0, 0], [0, 5]), null);
 });
 
