@@ -502,3 +502,8 @@ body.pe-con-ficha{overflow:hidden}
 .pe-dur-tit{margin:14px 0 0}
 .pe-dur-fila b{font-weight:600}
 .pe-dur-pct{font-size:15px}
+
+.pe-hc{margin:4px 0 10px;border-top:1px solid var(--line, rgba(127,127,127,.25));padding-top:8px}
+.pe-hc>.pe-eyebrow{margin:0 0 2px}
+.pe-hc-fila{display:flex;gap:8px;margin-top:6px}
+.pe-hc-fila input{flex:1;min-width:0;max-width:220px;font:inherit;padding:8px 10px;border-radius:8px;border:1px solid var(--line, rgba(127,127,127,.4));background:transparent;color:inherit}

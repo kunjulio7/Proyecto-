@@ -284,13 +284,13 @@ test('durabilidad: % de la potencia fresca de los 90 días previos', () => {
   assert.equal(panel('2026-12-01T12:00:00', {...base, actividades: acts, detalles: [detalles[0]]}).data('durabilidad').data, null);
 });
 
-test('simulacros: ritmo frente al techo y comida frente a 80–90 g/h', () => {
+test('simulacros: ritmo frente al techo y comida frente al objetivo del mes', () => {
   const acts = [act('l1', '2026-11-20T08:00:00', {horas: 5}), act('l2', '2026-11-27T08:00:00', {horas: 4})];
   const detalles = [
     {id: 'l1', fecha: '2026-11-20T08:00:00', sim: {s1: 222, s2: 215}},
     {id: 'l2', fecha: '2026-11-27T08:00:00', sim: {s1: 245, s2: 190}}
   ];
-  const sensaciones = [{id: 'l1', fecha: '2026-11-20T08:00:00', hc_g: 425}, {id: 'l2', fecha: '2026-11-27T08:00:00', hc_gh: 55}];
+  const sensaciones = [{id: 'l1', fecha: '2026-11-20T08:00:00', hc_g: 425}, {id: 'l2', fecha: '2026-11-27T08:00:00', hc_gh: 40}];
   const D = panel('2026-12-01T12:00:00', {...base, actividades: acts, detalles, sensaciones}).data('simulacros').data;
   assert.equal(D.filas[0].id, 'l2');
   const [l2, l1] = D.filas;
@@ -462,4 +462,13 @@ test('plan: una Z2 cumplida en duración y dentro del rango cuenta como hecha au
   assert.equal(P.suaveCumplida(z2, [bici(2, 150)], 325), false); // por debajo del rango
   assert.equal(P.suaveCumplida({tipo: 'ss', h: 2, tss: 128}, [bici(2, 200)], 325), false); // calidad: manda el TSS
   assert.equal(P.npPrevista(2, 92, 325), 220);
+});
+
+test('hidratos: g/h de cada salida frente al objetivo de su época', () => {
+  const acts = [act('h1', '2026-12-20T08:00:00', {horas: 4}), act('h2', '2026-12-26T08:00:00', {horas: 5}), act('h3', '2026-12-27T08:00:00', {horas: 2})];
+  const sensaciones = [{id: 'h1', fecha: '2026-12-20T08:00:00', hc_g: 240}, {id: 'h2', fecha: '2026-12-26T08:00:00', hc_gh: 70}];
+  const D = panel('2026-12-28T12:00:00', {...base, actividades: acts, sensaciones}).data('hidratos').data;
+  assert.deepEqual(D.map((r) => [r.id, r.gh, r.g]), [['h1', 60, 240], ['h2', 70, 350]]);
+  assert.deepEqual([...D[0].obj], [65, 70]);
+  assert.equal(panel('2026-12-28T12:00:00', {...base, actividades: acts}).data('hidratos').data, null);
 });
