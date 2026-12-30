@@ -235,30 +235,36 @@
       else if (s.tipo === 'activacion') s.h = Math.min(s.dispo, 1);
       else variables.push(s);
     }
-    const iFde = (s, h = s.h) => P.iFSesion(s.tipo, s.fecha, tipo, bloque, h);
+    // Las horas se escalan con el mismo TSS previsto que se muestra (centro del rango).
+    const iFde = (s, h = s.h) => P.iFPrevisto(s.tipo, s.fecha, tipo, bloque, h);
     const fijo = S.filter((s) => activo(s.i) && !variables.includes(s)).reduce((a, s) => a + (s.tss || tssDe(s.h, iFde(s))), 0);
     const fuera = S.filter((s) => !activo(s.i)).reduce((a, s) => a + (s.tss || 0), 0);
     // Mínimos: el fondo largo de las semanas de carga crece hacia la Gigante; el simulacro, de 7 a 8 h.
     // Sin pasar de la holgura del día (dispo ya la incluye).
     const minH = (s) => (s.tipo === 'simulacro' ? Math.min(Math.max(s.dispo, 7), 8)
       : s.tipo === 'fondo' && tipo === 'carga' ? Math.min(s.dispo, P.fondoMinimo(s.fecha)) : 0);
-    const conEscala = (k) => variables.reduce((a, s) => { const h = Math.min(bProxima && s.tipo === 'fondo' ? 5 : Infinity, Math.max(minH(s), Math.max(0.75, s.dispo * k))); return a + tssDe(h, iFde(s, h)); }, 0);
+    // En las semanas de carga, el fondo medio del domingo crece como un segundo fondo
+    // largo, de como mucho el 70 % del largo.
+    const largo = finde[0] && variables.includes(finde[0]) ? finde[0] : null;
+    const hBase = (s, k) => Math.min(bProxima && s.tipo === 'fondo' ? 5 : Infinity, Math.max(minH(s), Math.max(0.75, s.dispo * k)));
+    const hDe = (s, k) => (tipo === 'carga' && s.tipo === 'medio' && largo && s !== largo ? Math.min(hBase(s, k), Math.max(0.75, 0.7 * hBase(largo, k))) : hBase(s, k));
+    const conEscala = (k) => variables.reduce((a, s) => { const h = hDe(s, k); return a + tssDe(h, iFde(s, h)); }, 0);
     let lo = 0.3, hi = 1;
     const resto = target - fijo - fuera;
     if (conEscala(hi) <= resto) lo = hi;
     else for (let it = 0; it < 30; it++) { const m = (lo + hi) / 2; if (conEscala(m) > resto) hi = m; else lo = m; }
     const maxH = (s) => (bProxima && s.tipo === 'fondo' ? 5 : Infinity);
-    for (const s of variables) s.h = Math.min(maxH(s), Math.max(minH(s), Math.max(0.75, s.dispo * lo)));
+    for (const s of variables) s.h = Math.min(maxH(s), hDe(s, lo));
     for (const s of S) {
       if (s.tipo === 'descanso') { s.h = 0; s.tss = 0; continue; }
       s.h = r4(s.h);
-      if (s.tipo !== 'carrera' && activo(s.i)) { s.tssPlan = tssDe(s.h, iFde(s)); s.tss = tssDe(s.h, P.iFPrevisto(s.tipo, s.fecha, tipo, bloque, s.h)); }
+      if (s.tipo !== 'carrera' && activo(s.i)) s.tss = tssDe(s.h, iFde(s));
     }
     return S;
   };
   P.construirSemana = construir;
   const sumar = (S) => S.reduce((a, s) => a + (s.tss || 0), 0);
-  const capacidad = (args) => construir({...args, target: 1e6}).reduce((a, s) => a + (s.tssPlan ?? s.tss ?? 0), 0);
+  const capacidad = (args) => sumar(construir({...args, target: 1e6}));
 
   dash.calc('plan', {
     inputs: ['camino', 'carga_total', 'todas', 'tss', 'semana', 'carreras_grp', 'ajustes', 'calendario'],
@@ -361,13 +367,18 @@
         // Lo máximo que cabe en tus horas con una semana normal de carga de esa fase: las
         // semanas de descarga y de carrera se calculan sobre eso, no sobre lo imposible.
         const capaCarga = semanas.map((s) => capacidad({lunes: s.lunes, fase: s.fase === 'Puesta a punto' ? 'Pico' : s.fase, tipo: 'carga', dispo: dispoDe(s), carreras: [], durCarrera, niveles: s.niveles, bloque: s.bloque, bProxima: s.bProxima}));
-        const planDe = (b1) => semanas.map((s, i) => {
-          // Puesta a punto con topes fijos: ~550 TSS la semana anterior y ~250 la de la carrera
-          // (sin contar la carrera).
-          if (s.tipo === 'puesta') return Math.min(capa[i], (s.lunes === lunesA ? 250 : 550) + s.tssCarreras);
-          const base = b0 + (b1 - b0) * (nCarga > 1 ? Math.min(1, i / (nCarga - 1)) : 1);
-          return Math.min(capa[i], Math.min(base, capaCarga[i]) * s.f + s.tssCarreras);
-        });
+        const planDe = (b1) => {
+          const cargas = semanas.map((s, i) => {
+            if (s.tipo === 'puesta') return 0;
+            const base = b0 + (b1 - b0) * (nCarga > 1 ? Math.min(1, i / (nCarga - 1)) : 1);
+            return Math.min(capa[i], Math.min(base, capaCarga[i]) * s.f + s.tssCarreras);
+          });
+          // Puesta a punto: la semana anterior a la carrera A, ~70 % de la carga media de las 3
+          // últimas semanas de carga; la de la carrera, ~40 % (sin contar la carrera).
+          const ult = cargas.filter((x, i) => semanas[i].tipo === 'carga' && i < nCarga).slice(-3);
+          const media = ult.length ? ult.reduce((a, x) => a + x, 0) / ult.length : b1;
+          return cargas.map((x, i) => (semanas[i].tipo !== 'puesta' ? x : Math.min(capa[i], media * (semanas[i].lunes === lunesA ? 0.4 : 0.7) + semanas[i].tssCarreras)));
+        };
         const ctlAntesTaper = (cargas) => {
           let ctl = c.hoy.ctl;
           const dias = Math.max(0, difDias(hoy, addDias(lunes0, 7 * nCarga)) - 1);
@@ -376,7 +387,7 @@
         };
         let lo = b0, hi = b0 * 3;
         for (let it = 0; it < 30; it++) { const m = (lo + hi) / 2; if (ctlAntesTaper(planDe(m)) < c.objetivo) lo = m; else hi = m; }
-        const limitado = ctlAntesTaper(planDe(hi)) < c.objetivo - 2;
+
         // Sesiones de cada semana y forma prevista (forma y frescura de la mañana de la carrera).
         const simularPlan = (cargas) => {
           let ctl = c.hoy.ctl, atl = c.hoy.atl, llegada = null;
@@ -390,13 +401,10 @@
           });
           return {out, llegada};
         };
-        // Puesta a punto: la carga de las dos últimas semanas que deja la frescura del día de
-        // la carrera en +10 (entre el 30 % y el 100 % de la carga habitual).
-        const puesta = semanas.filter((s) => s.tipo === 'puesta');
-        const conTaper = (fp) => { for (const s of puesta) s.f = s.lunes === lunesA ? fp * 0.65 : fp; return simularPlan(planDe(hi)); };
-        let flo = 0.3, fhi = 1;
-        if (puesta.length) for (let it = 0; it < 14; it++) { const m = (flo + fhi) / 2; const r = conTaper(m).llegada; if (r && r.tsbExacta > 10) flo = m; else fhi = m; }
-        const r = conTaper((flo + fhi) / 2);
+        const r = simularPlan(planDe(hi));
+        // «Limitado» con la forma que sale de las sesiones de verdad, no de la carga objetivo.
+        const fin = nCarga > 0 ? r.out[nCarga - 1]?.ctl : c.hoy.ctl;
+        const limitado = fin != null && fin < c.objetivo - 2;
         return {...r, limitado, horas: r.out.reduce((a, x) => a + x.h, 0)};
       };
       const {out, llegada, limitado} = generar(() => dispoPlan);
