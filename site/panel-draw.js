@@ -1015,6 +1015,14 @@
   // sale solo en el detalle del día cuando lo hay.
   const SENS_C = [['piernas', 'Piernas', 'var(--c-forma)'], ['animo', 'Energía', 'var(--c-fatiga)'], ['sueno', 'Sueño', 'var(--cat-4)']];
   const fS = (x) => (x == null ? '—' : P.f1(x).replace(/,0$/, ''));
+  // Tendencia: la media de la última semana frente a la de 4 semanas. Hace falta al menos
+  // 2 notas en la semana y 4 en el mes; medio punto arriba o abajo ya cuenta.
+  const tendSens = (r) => {
+    const v = r.d7, b = r.d28;
+    if (!v || !b || v.n < 2 || b.n < 4) return null;
+    const dif = v.v - b.v;
+    return dif >= 0.5 ? ['↑ Mejorando', 'pe-ok'] : dif <= -0.5 ? ['↓ Bajando', 'pe-warn'] : ['= Estable', ''];
+  };
   dash.draw('sens_tiles', (el) => {
     const S = dash.data('sens').data;
     el.replaceChildren();
@@ -1024,7 +1032,10 @@
       const r = S.res[k], v = r.d7?.v, b = r.d28?.v;
       const dif = v != null && b != null ? v - b : null;
       const peor = dif != null && dif <= -1;
-      const st = stat(nom, fS(v), v != null ? '/ 10' : '', v == null ? 'Sin anotar esta semana' : `media 7 días${b != null ? ` · 4 semanas: ${fS(b)}` : ''}`, peor ? 'pe-warn' : '');
+      const notas = (n) => `${n} ${n === 1 ? 'nota' : 'notas'}`;
+      const tend = tendSens(r);
+      const sub = `${tend ? `${tend[0]} · ` : ''}${v == null ? 'última semana sin notas' : `última semana (${notas(r.d7.n)})`} · 4 semanas: ${b == null ? '—' : `${fS(b)} (${notas(r.d28.n)})`}`;
+      const st = stat(nom, fS(v), v != null ? '/ 10' : '', sub, tend ? tend[1] : peor ? 'pe-warn' : '');
       st.style.boxShadow = `inset 3px 0 0 ${c}`;
       el.append(st);
     }
@@ -1044,14 +1055,17 @@
     svg.append('g').selectAll('rect').data(rows).join('rect').attr('x', (r) => x(r.fecha)).attr('width', x.bandwidth())
       .attr('y', (r) => yT(r.tss)).attr('height', (r) => yT(0) - yT(r.tss)).style('fill', 'var(--ref)').style('fill-opacity', 0.45).attr('rx', 1);
     const cx = (r) => x(r.fecha) + x.bandwidth() / 2;
+    // Cada nota es un punto; la línea continua es la media de 7 días (corto plazo) y la
+    // discontinua la de 28 días (largo plazo). Se cortan donde no hay notas en la ventana.
     for (const [k, , c] of SENS_C) {
       const pts = rows.filter((r) => r[k] != null);
       if (!pts.length) continue;
-      // La línea se corta si pasan más de 6 días sin anotar.
-      const tramos = [];
-      for (const r of pts) { const u = tramos[tramos.length - 1]; if (u && r.d - u[u.length - 1].d <= 6 * 864e5) u.push(r); else tramos.push([r]); }
-      for (const tr of tramos) if (tr.length > 1) svg.append('path').attr('d', d3.line().x(cx).y((r) => yS(r[k])).curve(d3.curveMonotoneX)(tr)).style('fill', 'none').style('stroke', c).style('stroke-width', 1.75).style('stroke-opacity', 0.85);
-      svg.append('g').selectAll('circle').data(pts).join('circle').attr('cx', cx).attr('cy', (r) => yS(r[k])).attr('r', 3.2).style('fill', c).style('stroke', 'var(--panel)').style('stroke-width', 1.5);
+      for (const [n, ancho, raya] of [[28, 1.5, '5 4'], [7, 2.25, null]]) {
+        const p = svg.append('path').attr('d', d3.line().defined((r) => r[`${k}_${n}`] != null).x(cx).y((r) => yS(r[`${k}_${n}`])).curve(d3.curveMonotoneX)(rows))
+          .style('fill', 'none').style('stroke', c).style('stroke-width', ancho).style('stroke-opacity', n === 7 ? 0.95 : 0.7);
+        if (raya) p.style('stroke-dasharray', raya);
+      }
+      svg.append('g').selectAll('circle').data(pts).join('circle').attr('cx', cx).attr('cy', (r) => yS(r[k])).attr('r', 2.6).style('fill', c).style('fill-opacity', 0.55);
     }
     svg.append('line').attr('x1', mg.l).attr('x2', W - mg.r).attr('y1', yT(0) + 0.5).attr('y2', yT(0) + 0.5).attr('class', 'base');
     const lunes = rows.filter((r) => r.d.getUTCDay() === 1).filter((r, i) => W >= 480 || i % 2 === 0);
@@ -1064,7 +1078,7 @@
       const r = rows[i];
       svg.select('.guide').attr('x1', cx(r)).attr('x2', cx(r)).attr('opacity', 1);
       const f = [[null, 'Carga', `${r.tss} TSS`]];
-      for (const [k, nom, c] of SENS_C) f.push([c, nom, r[k] != null ? `${fS(r[k])} / 10` : '—']);
+      for (const [k, nom, c] of SENS_C) f.push([c, nom, `${r[k] != null ? fS(r[k]) : '—'} · 7 d ${fS(r[`${k}_7`])} · 4 sem ${fS(r[`${k}_28`])}`]);
       if (r.rpe != null) f.push([null, 'Esfuerzo (RPE)', `${fS(r.rpe)} / 10`]);
       if (r.sueno_h != null) f.push([null, 'Horas de sueño', `${fS(r.sueno_h)} h`]);
       tipVer(t, el, cx(r), mg.t, P.fFecha(r.d), f);
@@ -1080,7 +1094,12 @@
 
   dash.draw('sens_nota', (el) => {
     const S = dash.data('sens').data;
-    el.textContent = S && S.n ? `${P.fInt(S.n)} anotaciones de sensaciones en las últimas 8 semanas. Escríbelas en la descripción en Strava o mándalas por el chat («piernas 6 · energía 7 · sueño 8», de 1 a 10; 10 = genial). El esfuerzo percibido (rpe) es opcional: si lo pones, sale al pasar por el día.` : '';
+    const frase = (() => {
+      if (!S || !S.n) return '';
+      const partes = SENS_C.map(([k, nom]) => { const t = tendSens(S.res[k]); return t ? `${nom.toLowerCase()} ${t[0].slice(2).toLowerCase()}` : null; }).filter(Boolean);
+      return partes.length ? `Tendencia (última semana frente a 4 semanas): ${partes.join(', ')}. ` : 'Para ver la tendencia hacen falta al menos 2 notas esta semana y 4 en el mes. ';
+    })();
+    el.textContent = S && S.n ? frase + `${P.fInt(S.n)} anotaciones de sensaciones en las últimas 8 semanas. Escríbelas en la descripción en Strava o mándalas por el chat («piernas 6 · energía 7 · sueño 8», de 1 a 10; 10 = genial). El esfuerzo percibido (rpe) es opcional: si lo pones, sale al pasar por el día.` : '';
   });
 
   // Intervals.icu: forma del panel frente a la de Intervals, eFTP y bienestar.

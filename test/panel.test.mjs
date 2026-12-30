@@ -483,3 +483,15 @@ test('simulacros: techo de ritmo al 72–75 % del FTP y control por mitades', ()
   const ok = panel('2026-12-28T12:00:00', {...base, zonas: [{ftp: 325}], actividades: acts, detalles: [{...detalles[0], sim: {s1: 240, s2: 236, h1: 150, h2: 151}}]}).data('simulacros').data.filas[0];
   assert.equal(ok.ritmo, 5); assert.equal(ok.control, 'verde');
 });
+
+test('sensaciones: medias móviles de 7 y 28 días con cuántas notas salen', () => {
+  const acts = [], sensaciones = [];
+  const dias = ['2026-11-05', '2026-11-12', '2026-11-20', '2026-11-27', '2026-11-29'];
+  const piernas = [8, 8, 7, 5, 5];
+  dias.forEach((f, i) => { acts.push(act(`s${i}`, `${f}T08:00:00`)); sensaciones.push({id: `s${i}`, fecha: `${f}T08:00:00`, piernas: piernas[i]}); });
+  const S = panel('2026-12-01T12:00:00', {...base, actividades: acts, sensaciones}).data('sens').data;
+  const d = S.dias.find((x) => x.fecha === '2026-11-29');
+  assert.equal(d.piernas_7, 5); assert.equal(d.piernas_7n, 2);
+  assert.equal(d.piernas_28, 6.6); assert.equal(d.piernas_28n, 5);
+  assert.equal(S.res.piernas.d7.n, 2);
+});
