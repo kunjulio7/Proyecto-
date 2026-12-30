@@ -57,7 +57,7 @@ export function sesionesWidget(datasets, ahora = Date.now()) {
       const tipo = d0.nuevo?.tipo || d0.tipo, h = d0.nuevo ? d0.nuevo.h : d0.h, tss = d0.nuevo ? d0.nuevo.tss : d0.tss;
       const T = P.TIPOS_PLAN[tipo];
       if (!T) continue;
-      const z = T.z;
+      const z = P.zonaSesion ? P.zonaSesion(tipo, s.tipo) : T.z;
       const vatios = z && ftp && tipo !== 'carrera' ? (z[0] ? `${Math.round(z[0] * ftp / 100)}–${Math.round(z[1] * ftp / 100)} W` : `< ${Math.round(z[1] * ftp / 100)} W`) : null;
       out.push({
         fecha: d0.fecha, tipo, nombre: d0.carrera ? String(d0.carrera.nombre).slice(0, 40) : T.n, h: h || 0, tss: tss || 0,
