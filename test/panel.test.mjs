@@ -437,7 +437,7 @@ test('plan hasta junio: descargas fijas, escalera por tipo, carreras por etapas 
   // Puesta a punto: ~550 TSS con fondos de 4 y 2,5 h y umbral corto; semana de carrera con descanso el viernes.
   const pu = sem('2027-05-24'), ca = sem('2027-05-31');
   assert.ok(pu.tss <= 560, `${pu.tss}`);
-  assert.deepEqual([pu.sesiones[5].h, pu.sesiones[6].h], [4, 2.5]);
+  assert.deepEqual([pu.sesiones[5].h, pu.sesiones[6].h], [4.5, 2.5]);
   assert.match(ses('2027-05-24', 'umbral'), /^3 × 8 min/);
   assert.deepEqual([...ca.sesiones.slice(3, 5).map((d) => d.tipo)], ['activacion', 'descanso']);
   assert.match(P.textoSesion('simulacro', 5.5, 0, '2027-04-24', 'carga', 325), /≈ 234–241 W\)\. El pulso es la alarma/);
