@@ -495,3 +495,13 @@ test('sensaciones: medias móviles de 7 y 28 días con cuántas notas salen', ()
   assert.equal(d.piernas_28, 6.6); assert.equal(d.piernas_28n, 5);
   assert.equal(S.res.piernas.d7.n, 2);
 });
+
+test('TSS previsto: centro del rango, parte baja en descarga, fondos como salen de verdad', () => {
+  const P = panel('2026-12-30T12:00:00', base).__ctx.pe;
+  assert.equal(P.iFPrevisto('z2', '2027-01-12', 'carga'), 0.65);
+  assert.equal(P.iFPrevisto('z2', '2026-12-30', 'descarga'), 0.61);
+  assert.deepEqual([...P.zonaSesion('z2', 'descarga')], [57, 65]);
+  assert.equal(P.iFPrevisto('recup', '2027-01-12', 'carga'), 0.5);
+  assert.equal(P.iFPrevisto('fondo', '2027-01-17', 'descarga', 0, 4), 0.65);
+  assert.equal(P.iFPrevisto('ss', '2027-01-12', 'carga'), P.iFSesion('ss', '2027-01-12', 'carga'));
+});
