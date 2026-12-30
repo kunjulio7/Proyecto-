@@ -323,6 +323,12 @@
         if (s.sueno_h != null) d.sueno_h = s.sueno_h;
       }
       for (const d of dias) for (const k of SENS) if (d['_' + k]) { d[k] = Math.round(media(d['_' + k]) * 10) / 10; delete d['_' + k]; }
+      // Medias móviles de cada día: 7 días (corto plazo) y 28 días (largo plazo), con cuántas
+      // notas sale cada una.
+      for (const d of dias) for (const k of SENS) for (const n of [7, 28]) {
+        const xs = acts.filter((a) => a[k] != null && a.dia <= d.fecha && a.dia > addDias(d.fecha, -n)).map((a) => a[k]);
+        if (xs.length) { d[`${k}_${n}`] = Math.round(media(xs) * 10) / 10; d[`${k}_${n}n`] = xs.length; }
+      }
       const med = (n, k) => { const xs = acts.filter((a) => a.dia > addDias(hoy, -n) && a[k] != null).map((a) => a[k]); return xs.length ? {v: Math.round(media(xs) * 10) / 10, n: xs.length} : null; };
       const res = {};
       for (const k of SENS) res[k] = {d7: med(7, k), d28: med(28, k)};
