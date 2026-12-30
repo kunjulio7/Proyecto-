@@ -6,7 +6,7 @@
   const P = window.pe;
   const {addDias, difDias, lunesDe} = P;
   const SEMANA_DEFECTO = [0, 1.5, 1.5, 1.5, 0, 5, 3.5];
-  const HOLGURA = 1.5;   // el plan puede pedir hasta un 50 % más de horas cada día de entreno
+  const HOLGURA = 1.75;  // el plan puede pedir hasta un 75 % más de horas cada día de entreno
   const DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
   const r4 = (h) => Math.round(h * 4) / 4;
   const tssDe = (h, iF) => Math.round(h * iF * iF * 100);
@@ -414,9 +414,9 @@
           });
           return {out, llegada};
         };
-        // Puesta a punto: el factor que deja la frescura del día de la carrera en +12.
+        // Puesta a punto: el factor que deja la frescura del día de la carrera en +18 (vale de +15 a +25 en un ultra).
         let flo = 0.6, fhi = 0.9;
-        if (iniTaper >= 0) for (let it = 0; it < 14; it++) { fp = (flo + fhi) / 2; const ll = simularPlan(planDe(hi)).llegada; if (ll && ll.tsbExacta > 12) flo = fp; else fhi = fp; }
+        if (iniTaper >= 0) for (let it = 0; it < 14; it++) { fp = (flo + fhi) / 2; const ll = simularPlan(planDe(hi)).llegada; if (ll && ll.tsbExacta > 18) flo = fp; else fhi = fp; }
         fp = iniTaper >= 0 ? (flo + fhi) / 2 : fp;
         const cargas = planDe(hi), r = simularPlan(cargas);
         // «Limitado» con la forma que sale de las sesiones de verdad, no de la carga objetivo,
