@@ -778,6 +778,8 @@
   P.sinPotencia = sinPotencia;
   // Durabilidad: % de la potencia fresca que mantienes tras 2.000 y 3.000 kJ.
   const DUR_C = [['k2', 'Tras 2.000 kJ', 'var(--accent)'], ['k3', 'Tras 3.000 kJ', 'var(--cat-4)']];
+  // Por qué una salida no tiene dato tras 3.000 kJ: hacen falta 5 min de salida después.
+  const sinK3 = (r) => (r.k3 ? null : r.kj >= 3000 ? `Pasaste de 3.000 kJ en los últimos minutos (${P.fInt(r.kj)} kJ en total): no quedan 5 min para medir.` : r.kj >= 2700 ? `Te quedaste en ${P.fInt(r.kj)} kJ, sin llegar a 3.000.` : null);
   const durCls = (p) => (p == null ? '' : p >= 95 ? 'pe-ok' : p >= 88 ? '' : 'pe-warn');
   dash.draw('dur_tiles', (el) => {
     const D = dash.data('durabilidad').data;
@@ -830,6 +832,7 @@
       for (const [k, , c] of DUR_C) if (r[k]) sel.append('circle').attr('cx', x(r.d)).attr('cy', y(r[k].pct)).attr('r', 9).style('fill', 'none').style('stroke', c).style('stroke-width', 2.5);
       const f = [[null, P.fFecha(r.d), `${P.f1(r.horas)} h · ${P.fInt(r.kj)} kJ`]];
       for (const [k, nom, c] of DUR_C) if (r[k]) f.push([c, nom, `${P.f1(r[k].pct)} % (${r[k].w} W en ${r[k].dur === 1200 ? '20' : '5'} min)`]);
+      if (sinK3(r)) f.push([DUR_C[1][2], DUR_C[1][1], r.kj >= 3000 ? 'sin tramo después' : 'no llegaste']);
       f.push([null, 'Toca para ver la ficha', null]);
       tipVer(t, el, x(r.d), mg.t, r.nombre, f);
     });
@@ -839,6 +842,7 @@
   const fichaDur = (r) => {
     const datos = [['Duración', `${P.f1(r.horas)} h`], ['Trabajo', `${P.fInt(r.kj)} kJ`]];
     for (const [k, nom] of DUR_C) if (r[k]) datos.push([nom, `${P.f1(r[k].pct).replace(/,0$/, '')} % · ${r[k].w} W en ${r[k].dur === 1200 ? '20' : '5'} min`, durCls(r[k].pct)]);
+    if (sinK3(r)) datos.push([DUR_C[1][1], sinK3(r)]);
     P.ficha({titulo: r.nombre, sub: `${P.fFecha(P.parse(r.fecha))} ${r.fecha.slice(0, 4)} · durabilidad`, datos,
       bloques: [P.nodo('p', 'pe-s', 'El porcentaje compara tu mejor potencia después de ese trabajo con tu mejor potencia fresca de los 90 días anteriores.')], enlaces: [P.enlaceStrava(r.id)]});
   };
@@ -854,6 +858,7 @@
       const li = P.nodo('li', 'pe-dur-fila');
       const izq = P.nodo('div');
       izq.append(P.nodo('b', null, r.nombre), P.nodo('span', 'pe-s', `${P.fFecha(P.parse(r.fecha))} · ${P.f1(r.horas)} h`));
+      if (sinK3(r) && r.kj >= 3000) izq.append(P.nodo('span', 'pe-s', `${P.fInt(r.kj)} kJ: pasó de 3.000 al final`));
       const der = P.nodo('div', 'pe-dur-pct');
       for (const [k, , c] of DUR_C) {
         const v = P.nodo('span', durCls(r[k]?.pct), r[k] ? `${P.f1(r[k].pct).replace(/,0$/, '')} %` : '—');
