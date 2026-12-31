@@ -80,3 +80,11 @@ test('guías: cada ejercicio de pierna dice su peso ({pierna})', () => {
   assert.deepEqual(d('2026-12-31'), [{titulo: 'Pesas: hoy no tocan', pasos: ['El domingo 3: vuelta (sin peso, 2 × 10).']}]);
   assert.deepEqual(d('2027-01-06'), []);
 });
+
+test('guías: pesas de pierna en pausa, sin fecha de vuelta', () => {
+  const G3 = {pesas: {pausa: 'Vuelven cuando lo hablemos en el chat.', periodos: [{desde: '2026-12-28', hasta: '2027-03-21', dias: {0: 'vuelta', 3: 'principal'}}],
+    pesos: [{desde: '2026-12-28', texto: 'sin peso, 2 × 10'}], sesiones: {vuelta: {titulo: 'V', pasos: ['{pierna}']}, principal: {titulo: 'Pr', pasos: ['{pierna}']}}}};
+  const x = (fecha) => ({fecha, tipo: 'z2', h: 1, sem: 'carga', proximos: new Map(), calendario: []});
+  for (const f of ['2027-01-03', '2027-01-05', '2027-01-06']) assert.deepEqual([...P.guiasDia(G3, x(f))].map((b) => ({titulo: b.titulo, pasos: [...b.pasos]})), [{titulo: 'Pesas de pierna: en pausa', pasos: ['Vuelven cuando lo hablemos en el chat.']}]);
+  assert.equal(P.pesasCorto(G3, x('2027-01-03')), null);
+});

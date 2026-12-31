@@ -15,6 +15,8 @@
     const per = (W.periodos || []).find((p) => p.desde <= f && f <= p.hasta);
     const cual = per && per.dias?.[dia(f)];
     if (!cual || !W.sesiones?.[cual]) return null;
+    // En pausa (W.pausa, sin fecha de vuelta): fuera todo lo que lleve pierna.
+    if (W.pausa && cual !== 'tronco') return null;
     const suave = ['descarga', 'carrera', 'puesta'].includes(x.sem);
     // En semana suave queda solo la sesión principal, con la mitad de series.
     if (suave && per.descargaMitad && cual !== 'principal') return null;
@@ -83,7 +85,9 @@
     if (W && !hoyCarrera) {
       const hoyP = pesasDe(W, f, x, carreras);
       if (hoyP) out.push(hoyP);
-      else if ((W.periodos || []).some((p) => p.hasta >= f && p.desde <= P.addDias(f, 7))) {
+      else if (!(W.periodos || []).some((p) => p.hasta >= f && p.desde <= P.addDias(f, 7))) { /* fuera de temporada de pesas */ }
+      else if (W.pausa) out.push({titulo: 'Pesas de pierna: en pausa', pasos: [W.pausa]});
+      else {
         let prox = null;
         for (let n = 1; n <= 7 && !prox; n++) {
           const f2 = P.addDias(f, n), c2 = carreras.map((r) => ({...r, d: r.d - n}));
