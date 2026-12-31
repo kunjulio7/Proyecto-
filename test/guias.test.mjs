@@ -33,7 +33,7 @@ test('guías: comida del fondo según el mes y las horas del día', () => {
   assert.match(dia('2027-03-13', {tipo: 'simulacro', h: 6})[0].titulo, /85 g\/h/);
   assert.deepEqual(dia('2027-03-13', {tipo: 'simulacro', h: 6})[1].pasos, ['sim']);
   assert.match(dia('2027-01-10', {tipo: 'medio', h: 2.5})[0].titulo, /68 g de hidratos por hora/);
-  assert.deepEqual(dia('2027-01-12'), []); // martes de Z2: nada
+  assert.deepEqual(dia('2027-01-12'), [{titulo: 'Pesas: hoy no tocan', pasos: ['Mañana: principal.']}]); // martes de Z2: sin pesas, y cuándo tocan
 });
 
 test('guías: pesas por día de la semana, peso por fecha, descarga y 72 h antes', () => {
@@ -43,7 +43,7 @@ test('guías: pesas por día de la semana, peso por fecha, descarga y 72 h antes
   assert.equal(dia('2027-01-10')[0].titulo, 'Corta');
   // Semana de descarga: solo la principal, con la mitad.
   assert.deepEqual(dia('2027-01-27', {sem: 'descarga'})[0].pasos, ['P12.', 'Mitad', 'e1', 'W1']);
-  assert.deepEqual(dia('2027-01-31', {sem: 'descarga'}), []);
+  assert.deepEqual(dia('2027-01-31', {sem: 'descarga'}), [{titulo: 'Pesas: hoy no tocan', pasos: ['El miércoles 3: principal.']}]);
   // Test el sábado: el miércoles va sin pierna.
   assert.deepEqual(dia('2027-01-27', {proximos: new Map([['2027-01-30', 'test']])})[0], {titulo: 'Pesas: hoy sin pierna', pasos: ['Sin pierna']});
   assert.deepEqual(dia('2027-03-24'), []); // fuera de periodo
@@ -69,4 +69,14 @@ test('guías: cifradas, solo las lee la contraseña y gana la última línea', (
   assert.deepEqual(leerGuiasChat('clave-de-prueba', t), {v: 2});
   assert.equal(leerGuiasChat('otra', t), null);
   assert.doesNotMatch(t, /guias|v":/);
+});
+
+test('guías: cada ejercicio de pierna dice su peso ({pierna})', () => {
+  const G2 = {pesas: {periodos: [{desde: '2026-12-28', hasta: '2027-01-03', dias: {0: 'vuelta'}}],
+    pesos: [{desde: '2026-12-28', texto: 'sin peso, 2 × 10'}],
+    sesiones: {vuelta: {titulo: 'Pesas: vuelta', pasos: ['Sentadilla: {pierna}', 'Rumano: {pierna}']}}, reglas: ['W1']}};
+  const d = (fecha) => [...P.guiasDia(G2, {fecha, tipo: 'z2', h: 1, sem: 'descarga', proximos: new Map(), calendario: []})].map((b) => ({titulo: b.titulo, pasos: [...b.pasos]}));
+  assert.deepEqual(d('2027-01-03'), [{titulo: 'Pesas: vuelta', pasos: ['Sentadilla: sin peso, 2 × 10', 'Rumano: sin peso, 2 × 10', 'W1']}]);
+  assert.deepEqual(d('2026-12-31'), [{titulo: 'Pesas: hoy no tocan', pasos: ['El domingo 3: vuelta (sin peso, 2 × 10).']}]);
+  assert.deepEqual(d('2027-01-06'), []);
 });

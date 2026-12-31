@@ -8,6 +8,39 @@
   const ultimo = (lista, f) => (lista || []).filter((x) => x.desde <= f).sort((a, b) => a.desde.localeCompare(b.desde)).pop() || null;
   const fH = (h) => String(Math.round(h * 10) / 10).replace('.', ',');
 
+  const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+  // Sesión de pesas de un día, o null si no toca. {pierna} en un paso se cambia por el peso
+  // de esa fecha («sin peso, 2 × 10», «8 kg, 2 × 12»…), para que cada ejercicio diga su peso.
+  const pesasDe = (W, f, x, carreras) => {
+    const per = (W.periodos || []).find((p) => p.desde <= f && f <= p.hasta);
+    const cual = per && per.dias?.[dia(f)];
+    if (!cual || !W.sesiones?.[cual]) return null;
+    const suave = ['descarga', 'carrera', 'puesta'].includes(x.sem);
+    // En semana suave queda solo la sesión principal, con la mitad de series.
+    if (suave && per.descargaMitad && cual !== 'principal') return null;
+    const S = W.sesiones[cual], pasos = [];
+    const cerca = [1, 2, 3].some((n) => ['test', 'simulacro', 'carrera'].includes(x.proximos?.get(P.addDias(f, n))))
+      || carreras.some((r) => r.d >= 1 && r.d <= 3);
+    if (cerca && cual !== 'tronco') return {titulo: 'Pesas: hoy sin pierna', pasos: [W.antes]};
+    const peso = cual !== 'tronco' && S.peso !== false && ultimo(W.pesos, f);
+    const conPierna = S.pasos.some((t) => t.includes('{pierna}'));
+    if (per.nota) pasos.push(per.nota);
+    if (peso && !conPierna) pasos.push(`${peso.texto}.`);
+    if (suave && per.descargaMitad) pasos.push(W.descarga);
+    pasos.push(...S.pasos.map((t) => t.replace('{pierna}', peso ? peso.texto : 'sin peso')), ...(cual === 'tronco' ? [] : W.reglas || []));
+    return {titulo: S.titulo, pasos: pasos.filter(Boolean), peso: conPierna && peso ? peso.texto : null};
+  };
+
+  const corto = (b) => b.titulo === 'Pesas: hoy sin pierna' ? 'solo tronco, sin pierna' : `${b.titulo.replace(/^Pesas: /, '').toLowerCase()}${b.peso ? ` (${b.peso})` : ''}`;
+  // Para la línea «Mañana» de Hoy: «pesas: vuelta suave (sin peso, 2 × 10)», o null.
+  P.pesasCorto = (g, x) => {
+    if (!g?.pesas || !x?.fecha) return null;
+    const carreras = (x.calendario || []).map((r) => ({...r, d: P.difDias(x.fecha, r.fecha)}));
+    if (carreras.some((r) => r.d === 0)) return null;
+    const b = pesasDe(g.pesas, x.fecha, x, carreras);
+    return b ? `pesas: ${corto(b)}` : null;
+  };
+
   // g: las guías; x: {fecha, tipo, h, sem (tipo de semana), ftp, proximos (Map fecha → tipo),
   // calendario [{fecha, nombre, prioridad}]}. Devuelve [{titulo, pasos}] en el orden del día.
   P.guiasDia = (g, x) => {
@@ -44,25 +77,21 @@
       out.push({titulo: `Comida: ${Math.round(mes.total / mes.horas)} g de hidratos por hora`, pasos: [C.medio, `Bidones: mezcla de ${mes.mezcla}.`, (C.reglas || [])[0]].filter(Boolean)});
     }
     if (x.tipo === 'simulacro' && g.simulacro?.length) out.push({titulo: 'Ritmo del simulacro', pasos: g.simulacro});
-    // Pesas: el periodo y el día de la semana dicen qué sesión toca.
-    const W = g.pesas, per = W && (W.periodos || []).find((p) => p.desde <= f && f <= p.hasta);
-    const cual = per && !hoyCarrera && per.dias?.[dia(f)];
-    if (cual && W.sesiones?.[cual]) {
-      const suave = ['descarga', 'carrera', 'puesta'].includes(x.sem);
-      // En semana suave queda solo la sesión principal, con la mitad de series.
-      if (!(suave && per.descargaMitad && cual !== 'principal')) {
-        const S = W.sesiones[cual], pasos = [];
-        const cerca = [1, 2, 3].some((n) => ['test', 'simulacro', 'carrera'].includes(x.proximos?.get(P.addDias(f, n))))
-          || carreras.some((r) => r.d >= 1 && r.d <= 3);
-        if (cerca && cual !== 'tronco') pasos.push(W.antes);
-        else {
-          if (per.nota) pasos.push(per.nota);
-          const peso = cual !== 'tronco' && ultimo(W.pesos, f);
-          if (peso) pasos.push(`${peso.texto}.`);
-          if (suave && per.descargaMitad) pasos.push(W.descarga);
-          pasos.push(...S.pasos, ...(cual === 'tronco' ? [] : W.reglas || []));
+    // Pesas: el periodo y el día de la semana dicen qué sesión toca. Si hoy no toca, se dice
+    // claro y se avisa de la próxima (en los 7 días siguientes).
+    const W = g.pesas;
+    if (W && !hoyCarrera) {
+      const hoyP = pesasDe(W, f, x, carreras);
+      if (hoyP) out.push(hoyP);
+      else if ((W.periodos || []).some((p) => p.hasta >= f && p.desde <= P.addDias(f, 7))) {
+        let prox = null;
+        for (let n = 1; n <= 7 && !prox; n++) {
+          const f2 = P.addDias(f, n), c2 = carreras.map((r) => ({...r, d: r.d - n}));
+          if (c2.some((r) => r.d === 0)) continue;
+          const b = pesasDe(W, f2, x, c2);
+          if (b) prox = `${n === 1 ? 'Mañana' : `El ${DIAS[dia(f2)]} ${Number(f2.slice(8))}`}: ${corto(b)}.`;
         }
-        out.push({titulo: cerca && cual !== 'tronco' ? 'Pesas: hoy sin pierna' : S.titulo, pasos: pasos.filter(Boolean)});
+        out.push({titulo: 'Pesas: hoy no tocan', pasos: [prox || 'En los próximos 7 días tampoco.']});
       }
     }
     return out;

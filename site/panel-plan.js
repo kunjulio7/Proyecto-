@@ -835,12 +835,16 @@
     // Mañana
     const iHoy = p ? p.semana.dias.findIndex((x) => x.hoy) : -1;
     const man = iHoy >= 0 && iHoy < 6 ? p.semana.dias[iHoy + 1] : p?.semanas?.[1] ? null : null;
-    if (man) { const tm = TIPOS[man.nuevo?.tipo || man.tipo]; const hm = man.nuevo ? man.nuevo.h : man.h; el.append(P.nodo('p', 'pe-s pe-hoy-man', `Mañana: ${man.carrera ? man.carrera.nombre : tm.n}${hm ? ` · ${fH(hm)}` : ''}`)); }
     // Para hoy: lo que dicen las guías (comida, pesas, material, ritmo) de este día.
     const G = (dash.data('guias')?.data || [])[0];
+    const proximos = new Map((p?.semanas || []).flatMap((w) => w.sesiones || []).map((x) => [x.fecha, x.tipo]));
+    for (const x of p?.semana?.dias || []) proximos.set(x.fecha, x.nuevo?.tipo || x.tipo);
+    if (man) {
+      const tm = TIPOS[man.nuevo?.tipo || man.tipo]; const hm = man.nuevo ? man.nuevo.h : man.h;
+      const pm = G && P.pesasCorto ? P.pesasCorto(G, {fecha: man.fecha, sem: s?.tipo, proximos, calendario: dash.data('calendario')?.data || []}) : null;
+      el.append(P.nodo('p', 'pe-s pe-hoy-man', `Mañana: ${man.carrera ? man.carrera.nombre : tm.n}${hm ? ` · ${fH(hm)}` : ''}${pm ? ` · ${pm}` : ''}`));
+    }
     if (G && P.guiasDia) {
-      const proximos = new Map((p?.semanas || []).flatMap((w) => w.sesiones || []).map((x) => [x.fecha, x.tipo]));
-      for (const x of p?.semana?.dias || []) proximos.set(x.fecha, x.nuevo?.tipo || x.tipo);
       const tipo = d ? d.nuevo?.tipo || d.tipo : null, h = d ? (d.nuevo ? d.nuevo.h : d.h) : 0;
       const cg = P.cajaGuias(P.guiasDia(G, {fecha: hoy, tipo, h, sem: s?.tipo, ftp: ftpHoy(), proximos, calendario: dash.data('calendario')?.data || []}));
       if (cg) el.append(cg);
