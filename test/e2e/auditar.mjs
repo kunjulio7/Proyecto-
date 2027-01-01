@@ -23,6 +23,7 @@ const tipos = {'.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
 const escenarios = [
   {nombre: 'normal', hoy: '2026-12-01', ahora: '2026-12-01T21:00:00+01:00'},
   {nombre: 'año-nuevo', hoy: '2027-01-01', ahora: '2027-01-01T10:00:00+01:00'},
+  {nombre: 'año-nuevo-sin-salida', hoy: '2026-12-31', ahora: '2027-01-01T08:00:00+01:00'},
   {nombre: 'víspera-gigante', hoy: '2027-06-03', ahora: '2027-06-03T20:00:00+02:00'},
   {nombre: 'día-gigante', hoy: '2027-06-04', ahora: '2027-06-05T07:00:00+02:00'},
   {nombre: 'tras-gigante', hoy: '2027-06-10', ahora: '2027-06-10T20:00:00+02:00'},

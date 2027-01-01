@@ -350,6 +350,7 @@
     el.replaceChildren();
     if (A.status !== 'ok') return;
     for (const s of deportes(A.data)) { const e = document.createElement('span'); e.style.setProperty('--sw', P.colOf(s)); e.textContent = P.dep(s); el.append(e); }
+    if (!el.children.length) el.append(P.nodo('span', 'pe-s', `Aún no hay salidas en ${P.year()}.`));
   });
 
   const filaVacia = (tb, cols, msg) => { const tr = document.createElement('tr'), td = document.createElement('td'); td.colSpan = cols; td.className = 'pe-s'; td.style.padding = '18px 0'; td.textContent = msg; tr.append(td); tb.append(tr); };
@@ -1165,7 +1166,7 @@
   dash.draw('resistencia_nota', (el) => {
     const R = dash.data('resistencia').data || [];
     const ult = R.slice(-8).map((r) => r.dec);
-    el.textContent = ult.length ? `Mediana de tus últimas ${ult.length} salidas largas: ${P.f1(d3.median(ult))} %. Si el pulso sube menos de un 5 % para la misma potencia en la segunda mitad, tu base aeróbica aguanta el ritmo; es clave para una carrera de 10–12 h.` : '';
+    el.textContent = ult.length ? `Mediana de tus últimas ${ult.length} salidas largas: ${P.f1(d3.median(ult))} %. Si el pulso sube menos de un 5 % para la misma potencia en la segunda mitad, tu base aeróbica aguanta el ritmo; es clave para una carrera de 10–12 h.` : `Aún no hay salidas largas con pulso y potencia en ${P.year()}. Aparecerán aquí tras la primera.`;
   });
 
   dash.draw('zonas', (el) => {
@@ -1349,6 +1350,7 @@
   dash.draw('carreras_nota', (el) => {
     const T = dash.data('carreras_temp');
     const sin = T.status === 'ok' && T.data ? T.data.filter((c) => !conPuesto(c) && !c.dnf).length : 0;
+    if (T.status === 'ok' && !(T.data || []).length) { el.textContent = `Aún no hay carreras en ${P.year()}.`; return; }
     el.textContent = sin ? `${sin} ${sin === 1 ? 'carrera no tiene' : 'carreras no tienen'} puesto: escríbelo en la descripción de la actividad en Strava (p. ej. «Pos 14 · 3er M30») y aparecerá en la siguiente actualización.` : '';
   });
 }

@@ -113,8 +113,9 @@
     const todas = deColumnas(ds.actividades) || [];
     // Las actividades grabadas dos veces no suman: se quedan fuera de todos los cálculos.
     Object.assign(D, ds, {actividades: todas.filter((a) => !a.dup), duplicadas: todas.filter((a) => a.dup)});
-    const years = [...new Set(D.actividades.map((a) => Number(String(a.fecha).slice(0, 4))))].sort((a, b) => b - a);
-    const y = years.includes(thisYear) ? thisYear : (years[0] || thisYear);
+    // El año en curso sale siempre, aunque aún no tenga salidas (el 1 de enero antes de rodar).
+    const years = [...new Set([thisYear, ...D.actividades.map((a) => Number(String(a.fecha).slice(0, 4)))])].sort((a, b) => b - a);
+    const y = thisYear;
     params = {inicio: `${y}-01-01T00:00:00`, fin: `${y}-12-31T23:59:59`};
     const nombre = (D.perfil && D.perfil[0] && D.perfil[0].nombre_completo) || '';
     if (nombre) for (const n of document.querySelectorAll('.pe-nombre')) n.textContent = nombre;
