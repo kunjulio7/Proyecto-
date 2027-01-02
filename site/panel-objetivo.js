@@ -201,14 +201,19 @@
     const hitos = cp ? c.hitos.map((h) => { const q = cp.get(h.fecha); return q ? {...h, ctl: q.ctl, tsb: null} : h; }) : c.hitos;
     const llegada = p ? p.llegada : c.llegadaPlan;
     const lista = c.sinA ? (c.prox || []).map((p) => ({...p, dias: P.difDias(dash.hoyLocal(), p.fecha)})) : [...hitos, {...c.A, dias: c.dias, esA: true, ctl: llegada.ctl, tsb: llegada.tsb, ultima: c.eds[0]}, ...c.despues];
+    // Opcionales (sin decidir): en su fecha, marcadas, sin forma de llegada porque el plan no las cuenta.
+    const hoyF = dash.hoyLocal();
+    for (const o of dash.data('opcionales').data || []) if (o.fecha >= hoyF) lista.push({...o, dias: P.difDias(hoyF, o.fecha), opcional: true});
+    lista.sort((a, b) => a.fecha.localeCompare(b.fecha));
     if (!lista.length) return nada(el, 'Sin carreras en el calendario.');
     for (const h of lista) {
-      const li = P.nodo('div', 'pe-hito' + (h.esA ? ' pe-hito-a' : ''));
+      const li = P.nodo('div', 'pe-hito' + (h.esA ? ' pe-hito-a' : '') + (h.opcional ? ' pe-hito-o' : ''));
       const top = P.nodo('p', 'pe-hito-t');
-      top.append(P.nodo('span', 'pe-badge' + (h.prioridad === 'A' ? '' : ' pe-badge-b'), h.prioridad), ' ', P.nodo('b', null, h.nombre));
+      top.append(P.nodo('span', 'pe-badge' + (h.prioridad === 'A' ? '' : ' pe-badge-b'), h.opcional ? 'Opcional' : h.prioridad), ' ', P.nodo('b', null, h.nombre));
       const sub = [`${fechaLarga(h.fecha)} · en ${h.dias} días`];
       if (h.ctl != null) sub.push(`llegarías con forma ${P.fInt(h.ctl)}${h.tsb != null ? ` y frescura ${signo(h.tsb)}` : ''}`);
       if (h.ultima) sub.push(`última vez: ${h.ultima.dnf ? 'DNF' : h.ultima.general ? `${h.ultima.general}º` : 'sin puesto'}${h.ultima.tiempo_s ? ` en ${fT(h.ultima.tiempo_s)}` : ''} (${h.ultima.fecha.slice(0, 4)})`);
+      if (h.opcional) sub.push('sin decidir: no cambia el plan');
       if (h.nota) sub.push(h.nota);
       li.append(top, P.nodo('p', 'pe-s', sub.join(' · ')));
       if (h.ultima) { li.tabIndex = 0; li.classList.add('pe-fila'); li.addEventListener('click', () => P.fichaCarrera(h.ultima)); li.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') P.fichaCarrera(h.ultima); }); }

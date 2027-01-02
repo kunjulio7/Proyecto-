@@ -7,6 +7,7 @@ test('calendario de carreras', () => {
   const c = leerCalendario('2027-06-05 | Gigante de Piedra | A\n# comentario\n2027-05-01 | Small | b | fecha estimada\nmal | x\n2027-02-21|Castellón Gravel Race');
   assert.deepEqual(c.map((x) => [x.fecha, x.prioridad]), [['2027-02-21', 'B'], ['2027-05-01', 'B'], ['2027-06-05', 'A']]);
   assert.equal(c[1].nota, 'fecha estimada');
+  assert.deepEqual(leerCalendario('2027-05-01 | Teruel | O\n2027-06-12 | Berrea | opcional').map((x) => x.prioridad), ['O', 'O']);
 });
 
 test('historial de FTP', () => {

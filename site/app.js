@@ -113,6 +113,10 @@
     const todas = deColumnas(ds.actividades) || [];
     // Las actividades grabadas dos veces no suman: se quedan fuera de todos los cálculos.
     Object.assign(D, ds, {actividades: todas.filter((a) => !a.dup), duplicadas: todas.filter((a) => a.dup)});
+    // Las carreras opcionales (prioridad O, sin decidir) solo salen en la lista del calendario:
+    // el plan, la puesta a punto y las guías no las ven.
+    const cal = ds.calendario || [];
+    Object.assign(D, {calendario: cal.filter((r) => r.prioridad !== 'O'), opcionales: cal.filter((r) => r.prioridad === 'O')});
     const years = [...new Set(D.actividades.map((a) => Number(String(a.fecha).slice(0, 4))))].sort((a, b) => b - a);
     const y = years.includes(thisYear) ? thisYear : (years[0] || thisYear);
     params = {inicio: `${y}-01-01T00:00:00`, fin: `${y}-12-31T23:59:59`};

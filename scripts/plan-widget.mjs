@@ -18,7 +18,8 @@ function planDe(datasets, ahora) {
     constructor(...a) { super(...(a.length ? a : [ahora])); }
     static now() { return ahora; }
   }
-  const D = {...datasets};
+  // Las opcionales (prioridad O) no cuentan para el plan, como en el panel.
+  const D = {...datasets, calendario: (datasets.calendario || []).filter((r) => r.prioridad !== 'O')};
   const calcs = {}, cache = {};
   const ctx = {console: {log() {}, warn() {}, error() {}}, Date: FakeDate, Math, JSON, Map, Set, Number, String, Array, Object, Promise, Intl};
   ctx.window = ctx; ctx.self = ctx;
