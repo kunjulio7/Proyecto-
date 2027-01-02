@@ -1,17 +1,18 @@
 // Configuración opcional que llega por secretos de GitHub (nunca queda en el código
 // público: viaja cifrada dentro de los datos del panel).
 
-const PRIORIDADES = new Set(['A', 'B', 'C']);
+const PRIORIDADES = new Set(['A', 'B', 'C', 'O']);
 
 // PANEL_CARRERAS: una carrera por línea (o separadas por ";"):
 //   2027-06-05 | Gigante de Piedra | A
 //   2027-05-01 | Small | B | fecha estimada
-// Prioridad A = objetivo principal; B = importante; C = de preparación.
+// Prioridad A = objetivo principal; B = importante; C = de preparación; O (u «opcional»)
+// = sin decidir: sale en el calendario del panel, pero no cambia el plan ni la puesta a punto.
 export function leerCalendario(texto = '') {
   return String(texto).split(/\r?\n|;/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#')).map((l) => {
     const [fecha, nombre, prio, ...resto] = l.split('|').map((s) => s.trim());
     if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha || '') || !nombre) return null;
-    const p = (prio || 'B').toUpperCase();
+    const p = /^opcional$/i.test(prio || '') ? 'O' : (prio || 'B').toUpperCase();
     return {fecha, nombre: nombre.slice(0, 80), prioridad: PRIORIDADES.has(p) ? p : 'B', nota: resto.join(' | ').slice(0, 80) || null};
   }).filter(Boolean).sort((a, b) => a.fecha.localeCompare(b.fecha));
 }

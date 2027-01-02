@@ -109,7 +109,7 @@ export function datosPrueba({hoy = '2026-12-01', anios = 4, vacio = false} = {})
         gigante: {carga: {titulo: 'Llenar depósitos', pasos: ['Muchos hidratos hoy, en 5 comidas']}, desayuno: 'Desayuno 2 h antes.', comida: '8 bidones de 80 g.', umbralFtp: 335, ritmo: {A: ['Puertos a 245-250 W'], B: ['Puertos a 233-238 W']}, reglas: ['Pulso de alarma: 160']},
         simulacro: ['Subir a 220-225 W después de la 6ª hora']
       }],
-      calendario: leerCalendario(`${yC}-02-21 | Castellón Gravel Race | B\n${yC}-04-03 | Vuelta Ibiza | B\n${yC}-05-01 | Gigante Small | B\n${yC}-06-05 | Gigante de Piedra | A\n${yC}-09-18 | Pedals de Foc | C`),
+      calendario: leerCalendario(`${yC}-02-21 | Castellón Gravel Race | B\n${yC}-04-03 | Vuelta Ibiza | B\n${yC}-05-01 | Gigante Small | B\n${yC}-05-02 | Festival opcional | O\n${yC}-06-05 | Gigante de Piedra | A\n${yC}-09-18 | Pedals de Foc | C`),
       semana: [{horas: [...SEMANA_DEFECTO]}],
       ajustes: [{fecha: hoy, tipo: 'z2', h: 1.5}]
     }
